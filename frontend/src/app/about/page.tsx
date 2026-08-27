@@ -66,19 +66,19 @@ const DEV_TEAM = [
     initials: 'AD',
     name: 'Aayush Dhakad',
     role: 'Backend & AI/ML Developer',
-    bio: 'Works on the intent pipeline, backend logic, and performance layer that keeps the shopping flow fast and reliable.',
+    // bio: 'Works on the intent pipeline, backend logic, and performance layer that keeps the shopping flow fast and reliable.',
   },
   {
     initials: 'SG',
     name: 'Shreshtha Garg',
     role: 'Backend & AI/ML Developer',
-    bio: 'Focuses on product intelligence, service design, and clean data flows for structured bundle generation.',
+    // bio: 'Focuses on product intelligence, service design, and clean data flows for structured bundle generation.',
   },
   {
     initials: 'YR',
     name: 'Yash Rathore',
     role: 'Frontend Developer & Data Analyst',
-    bio: 'Builds the responsive UI, visual clarity, and interaction design across the app experience.',
+    // bio: 'Builds the responsive UI, visual clarity, and interaction design across the app experience.',
   },
 ];
 
