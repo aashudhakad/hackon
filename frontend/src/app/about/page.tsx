@@ -78,7 +78,7 @@ const DEV_TEAM = [
     initials: 'YR',
     name: 'Yash Rathore',
     role: 'Frontend Developer & Data Analyst',
-    // bio: 'Builds the responsive UI, visual clarity, and interaction design across the app experience.',
+    // bio: 'Builds the responsive UI , visual clarity, and interaction design across the app experience.',
   },
 ];
 
