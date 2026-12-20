@@ -8,17 +8,19 @@ import { formatPrice } from '@/lib/format';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { OrderStatusBadge } from '@/components/OrderStatusBadge';
 import { DeliveryTimer } from '@/components/DeliveryTimer';
-import { Order } from '@/lib/types';
+import { Order, OrderStatus } from '@/lib/types';
+
+const DELIVERY_MINUTES = 5;
 
 function OrdersPageContent() {
   const router = useRouter();
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [isMounted, setIsMounted] = useState(false);
+  const [now, setNow] = useState<number | null>(null);
 
   useEffect(() => {
-    setIsMounted(true);
+    setNow(Date.now());
   }, []);
 
   useEffect(() => {
@@ -39,10 +41,35 @@ function OrdersPageContent() {
     };
   }, []);
 
+  useEffect(() => {
+    if (now === null || orders.length === 0) return;
+    const hasActiveOrder = orders.some((order) => {
+      if (order.status === 'failed' || order.status === 'delivered') return false;
+      const elapsed = now - new Date(order.createdAt).getTime();
+      return elapsed < DELIVERY_MINUTES * 60 * 1000;
+    });
+    if (!hasActiveOrder) return;
+
+    const timer = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, [now, orders]);
+
   const isRecentOrder = (order: Order) => {
-    if (!isMounted) return false;
+    if (now === null || order.status === 'failed' || order.status === 'delivered') return false;
     const orderTime = new Date(order.createdAt).getTime();
-    return Date.now() - orderTime < 5 * 60 * 1000;
+    return now - orderTime < DELIVERY_MINUTES * 60 * 1000;
+  };
+
+  // Sync badge status with the simulated 5-minute demo delivery window until backend updates order status.
+  const getDisplayStatus = (order: Order): OrderStatus => {
+    if (now === null || order.status === 'failed' || order.status === 'delivered') {
+      return order.status;
+    }
+    const orderTime = new Date(order.createdAt).getTime();
+    const elapsedMinutes = (now - orderTime) / 60000;
+    if (elapsedMinutes >= DELIVERY_MINUTES) return 'delivered';
+    if (elapsedMinutes >= 1) return 'in-transit';
+    return 'processing';
   };
 
   if (loading) {
@@ -101,7 +128,7 @@ function OrdersPageContent() {
                         Order #{order.id.slice(0, 8)}
                       </h3>
                       <p className="mt-1 text-xs text-slate-600 sm:text-sm">
-                        {isMounted
+                        {now !== null
                           ? `${new Date(order.createdAt).toLocaleDateString()} at ${new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
                           : order.createdAt.slice(0, 10)}
                       </p>
@@ -110,7 +137,7 @@ function OrdersPageContent() {
                       <p className="text-base font-bold tabular-nums text-slate-900 sm:text-lg">
                         {formatPrice(order.total, order.currency || 'INR')}
                       </p>
-                      <OrderStatusBadge status={order.status} />
+                      <OrderStatusBadge status={getDisplayStatus(order)} />
                     </div>
                   </div>
 
@@ -124,7 +151,8 @@ function OrdersPageContent() {
                   <div className="px-4 pb-4 sm:px-6 sm:pb-6">
                     <DeliveryTimer
                       orderCreatedAt={order.createdAt}
-                      deliveryMinutes={5}
+                      deliveryMinutes={DELIVERY_MINUTES}
+                      onDelivered={() => setNow(Date.now())}
                     />
                   </div>
                 )}
