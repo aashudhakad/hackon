@@ -4,6 +4,7 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
 import { useCart } from '@/lib/cart';
+import { sanitizeCallbackUrl } from '@/lib/navigation';
 
 function AuthCallbackInner() {
   const router = useRouter();
@@ -12,6 +13,16 @@ function AuthCallbackInner() {
   const { mergeGuestCart } = useCart();
   const [error, setError] = useState('');
   const ran = useRef(false);
+  const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) {
+        clearTimeout(redirectTimerRef.current);
+        redirectTimerRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (ran.current) return;
@@ -22,7 +33,7 @@ function AuthCallbackInner() {
 
     const fail = (msg: string) => {
       setError(msg);
-      setTimeout(() => router.push('/login'), 2500);
+      redirectTimerRef.current = setTimeout(() => router.push('/login'), 2500);
     };
 
     if (errorParam) {
@@ -36,14 +47,11 @@ function AuthCallbackInner() {
 
     (async () => {
       try {
-        // Establish the session + load the full profile (displayName, avatar).
         await loginWithToken(token);
-        // Carry the guest cart into the authenticated account.
         mergeGuestCart();
-        // Return the user to where they intended to go (set before OAuth start).
-        const dest = localStorage.getItem('postLoginRedirect') || '/';
+        const rawDest = localStorage.getItem('postLoginRedirect');
         localStorage.removeItem('postLoginRedirect');
-        router.replace(dest);
+        router.replace(sanitizeCallbackUrl(rawDest));
       } catch {
         fail('Could not complete sign-in. Please try again.');
       }
@@ -52,20 +60,20 @@ function AuthCallbackInner() {
 
   if (error) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-gray-50">
+      <div className="flex min-h-screen items-center justify-center bg-[#F8F9FA]">
         <div className="text-center">
           <div className="mb-2 text-red-600">{error}</div>
-          <div className="text-sm text-gray-600">Redirecting to login…</div>
+          <div className="text-sm text-slate-600">Redirecting to sign in...</div>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gray-50">
+    <div className="flex min-h-screen items-center justify-center bg-[#F8F9FA]">
       <div className="text-center">
-        <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-b-2 border-accent" />
-        <div className="text-gray-600">Completing sign-in…</div>
+        <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-4 border-slate-200 border-t-[var(--accent)]" />
+        <div className="text-sm text-slate-600">Completing sign-in...</div>
       </div>
     </div>
   );
@@ -75,8 +83,8 @@ export default function AuthCallbackPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-gray-50">
-          <div className="text-gray-600">Loading…</div>
+        <div className="flex min-h-screen items-center justify-center bg-[#F8F9FA]">
+          <div className="text-sm text-slate-600">Loading...</div>
         </div>
       }
     >

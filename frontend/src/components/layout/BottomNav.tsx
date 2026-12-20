@@ -36,7 +36,7 @@ export function BottomNav() {
     >
       <div className="mx-auto flex max-w-md items-stretch justify-around">
         {items.map(({ href, label, icon: Icon, badge }) => {
-          const active = pathname === href;
+          const active = pathname === href || (href !== '/' && pathname.startsWith(`${href}/`));
           return (
             <button
               key={label}

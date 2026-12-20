@@ -1,14 +1,66 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { CheckCircle2, RefreshCw, Sparkles } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { useCart } from '@/lib/cart';
 import { linesFromProducts, smartBundleToBundle } from '@/lib/bundle';
+import { BasketTier, CartLine, CategoryRow, Product, TierName } from '@/lib/types';
 import { IntentBar } from '@/components/IntentBar';
 import { Homepage } from '@/components/homepage/Homepage';
 import { ModeToggle } from '@/components/ModeToggle';
 import { BoltIcon, GridIcon } from '@/components/icons';
+
+type LoadingKind = 'intent' | 'vision' | 'bundle';
+
+type RetryAction =
+  | { kind: 'intent'; text: string }
+  | { kind: 'vision'; file: File }
+  | { kind: 'bundle'; id: string };
+
+const LOADING_STAGES: Record<LoadingKind, readonly string[]> = {
+  intent: [
+    'Reading your request...',
+    'Picking top-rated items...',
+    'Building your baskets...',
+  ],
+  vision: [
+    'Scanning your photo...',
+    'Matching items in stock...',
+    'Building your baskets...',
+  ],
+  bundle: [
+    'Opening your basket...',
+    'Checking live stock...',
+  ],
+};
+
+/** 1-click sample intents grounded in backend `KNOWN_CATEGORIES`. */
+const SAMPLE_INTENTS = [
+  'Make paneer bhurji',
+  'Movie night snacks',
+  'Morning breakfast kit',
+  'Coffee & chocolate break',
+] as const;
+
+function seedCartFromShopResult(
+  mode: 'quick' | 'flash',
+  rows: CategoryRow[],
+  tiers: Record<TierName, BasketTier>,
+): CartLine[] {
+  if (mode === 'flash') {
+    return linesFromProducts(tiers.Balanced?.items ?? []);
+  }
+  const defaultCart: CartLine[] = [];
+  for (const row of rows) {
+    const product = row.alternatives.find((p) => p.id === row.selectedItemId) ?? row.alternatives[0];
+    if (product && product.availability === 'in-stock') {
+      defaultCart.push({ product, quantity: 1 });
+    }
+  }
+  return defaultCart;
+}
 
 export default function HomePage() {
   const router = useRouter();
@@ -26,44 +78,66 @@ export default function HomePage() {
   } = useCart();
 
   const [intentText, setIntentText] = useState('');
-  const [loadingMsg, setLoadingMsg] = useState<string | null>(null);
+  const [loadingKind, setLoadingKind] = useState<LoadingKind | null>(null);
+  const [loadingStage, setLoadingStage] = useState(0);
+  const [isSlowRequest, setIsSlowRequest] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [lastFailedAction, setLastFailedAction] = useState<RetryAction | null>(null);
+
+  const isLoading = loadingKind !== null;
+
+  // Cycle through loading stages and reveal cold-start note after 6 seconds.
+  useEffect(() => {
+    if (!loadingKind) {
+      setLoadingStage(0);
+      setIsSlowRequest(false);
+      return;
+    }
+
+    const totalStages = LOADING_STAGES[loadingKind].length;
+    setLoadingStage(0);
+    setIsSlowRequest(false);
+
+    const timers: number[] = [];
+    if (totalStages > 1) {
+      timers.push(window.setTimeout(() => setLoadingStage(1), 1800));
+    }
+    if (totalStages > 2) {
+      timers.push(window.setTimeout(() => setLoadingStage(2), 4200));
+    }
+    timers.push(window.setTimeout(() => setIsSlowRequest(true), 6000));
+
+    return () => {
+      timers.forEach((t) => window.clearTimeout(t));
+    };
+  }, [loadingKind]);
 
   // Load shopping data for an intent
   const submitIntent = useCallback(
     async (text: string) => {
+      const trimmed = text.trim();
+      if (!trimmed) return;
+
       setError(null);
-      setLoadingMsg(mode === 'flash' ? 'Finding the best picks…' : 'Finding the best picks…');
+      setLastFailedAction(null);
+      setLoadingKind('intent');
       try {
-        const r = await api.shop({ intent: text });
-        setSubmittedIntent(text);
+        const r = await api.shop({ intent: trimmed });
+        setSubmittedIntent(trimmed);
         setCategories(r.categories);
         setRows(r.rows);
         setTiers(r.tiers);
         setCrossSell(r.crossSell);
         setUnfulfilled(r.unfulfilledComponents);
         setFlashTier('Balanced');
-        
-        // Both modes: pre-select default items (Flash: tier items, Quick: default from rows)
-        if (mode === 'flash') {
-          setCart(linesFromProducts(r.tiers.Balanced?.items ?? []));
-        } else {
-          // Pre-select one product per category (the recommended one)
-          const defaultCart: any[] = [];
-          for (const row of r.rows) {
-            const product = row.alternatives.find((p: any) => p.id === row.selectedItemId) ?? row.alternatives[0];
-            if (product && product.availability === 'in-stock') {
-              defaultCart.push({ product, quantity: 1 });
-            }
-          }
-          setCart(defaultCart);
-        }
-        
+        setCart(seedCartFromShopResult(mode, r.rows, r.tiers));
+
         router.push('/shop');
       } catch (err) {
-        setError(err instanceof ApiError ? err.message : 'Something went wrong.');
+        setLastFailedAction({ kind: 'intent', text: trimmed });
+        setError(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
       } finally {
-        setLoadingMsg(null);
+        setLoadingKind(null);
       }
     },
     [mode, router, setSubmittedIntent, setCategories, setRows, setTiers, setCrossSell, setUnfulfilled, setFlashTier, setCart],
@@ -72,6 +146,7 @@ export default function HomePage() {
   const handleVisionFile = useCallback(
     async (file: File) => {
       setError(null);
+      setLastFailedAction(null);
 
       // Client-side guard: reject > 5 MB before uploading.
       const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -80,11 +155,9 @@ export default function HomePage() {
         return;
       }
 
-      setLoadingMsg('Analyzing image…');
+      setLoadingKind('vision');
       try {
-        // 1) Gemini Vision: image -> { intent, categories }
         const { intent, categories } = await api.imageIntent(file);
-        // 2) Reuse the SAME downstream pipeline as text/voice intents.
         const r = await api.shop({ intent, categories });
 
         setSubmittedIntent(intent);
@@ -94,39 +167,30 @@ export default function HomePage() {
         setRows(r.rows);
         setTiers(r.tiers);
         setFlashTier('Balanced');
-
-        if (mode === 'flash') {
-          setCart(linesFromProducts(r.tiers.Balanced?.items ?? []));
-        } else {
-          // Pre-select one product per category
-          const defaultCart: any[] = [];
-          for (const row of r.rows) {
-            const product = row.alternatives.find((p: any) => p.id === row.selectedItemId) ?? row.alternatives[0];
-            if (product && product.availability === 'in-stock') {
-              defaultCart.push({ product, quantity: 1 });
-            }
-          }
-          setCart(defaultCart);
-        }
+        setCart(seedCartFromShopResult(mode, r.rows, r.tiers));
 
         router.push('/shop');
       } catch (err) {
-        // Stay on the home screen and show a clear, actionable message.
+        setLastFailedAction({ kind: 'vision', file });
         if (err instanceof ApiError) {
           if (err.code === 'NO_INTENT' || err.status === 422) {
             setError('Picture not clear. Please try again with a clearer image.');
           } else if (err.code === 'FILE_TOO_LARGE') {
+            setLastFailedAction(null);
             setError('File size greater than 5 MB. Please upload a smaller image and try again.');
           } else if (err.code === 'UNSUPPORTED_IMAGE') {
+            setLastFailedAction(null);
+            setError(err.message);
+          } else if (err.code === 'TIMEOUT' || err.code === 'NETWORK_ERROR' || err.code === 'SERVER_UNAVAILABLE') {
             setError(err.message);
           } else {
-            setError('Could not understand the image. Please try again.');
+            setError('Could not read the image. Please try again.');
           }
         } else {
-          setError('Could not understand the image. Please try again.');
+          setError('Could not read the image. Please try again.');
         }
       } finally {
-        setLoadingMsg(null);
+        setLoadingKind(null);
       }
     },
     [mode, router, setSubmittedIntent, setCategories, setCrossSell, setUnfulfilled, setRows, setTiers, setFlashTier, setCart],
@@ -135,17 +199,18 @@ export default function HomePage() {
   const handleSmartBundle = useCallback(
     async (id: string) => {
       setError(null);
-      setLoadingMsg('Loading basket…');
+      setLastFailedAction(null);
+      setLoadingKind('bundle');
       try {
         const { smartBundle } = await api.getSmartBundle(id);
         const b = smartBundleToBundle(smartBundle);
-        let cross: any[] = [];
+        let cross: Product[] = [];
         try {
           cross = (await api.crossSell(b.intent)).crossSell;
         } catch {
           cross = [];
         }
-        
+
         setSubmittedIntent(smartBundle.label);
         setCategories(b.intent.components.map((c) => c.name));
         setRows(b.rows);
@@ -153,94 +218,224 @@ export default function HomePage() {
         setFlashTier('Balanced');
         setCrossSell(cross);
         setUnfulfilled([]);
-        
-        if (mode === 'flash') {
-          setCart(linesFromProducts(b.tiers.Balanced?.items ?? []));
-        } else {
-          // Pre-select one product per category
-          const defaultCart: any[] = [];
-          for (const row of b.rows) {
-            const product = row.alternatives.find((p: any) => p.id === row.selectedItemId) ?? row.alternatives[0];
-            if (product && product.availability === 'in-stock') {
-              defaultCart.push({ product, quantity: 1 });
-            }
-          }
-          setCart(defaultCart);
-        }
-        
+        setCart(seedCartFromShopResult(mode, b.rows, b.tiers));
+
         router.push('/shop');
       } catch (err) {
+        setLastFailedAction({ kind: 'bundle', id });
         setError(err instanceof ApiError ? err.message : 'Basket could not be loaded.');
       } finally {
-        setLoadingMsg(null);
+        setLoadingKind(null);
       }
     },
     [mode, router, setSubmittedIntent, setCategories, setRows, setTiers, setFlashTier, setCrossSell, setUnfulfilled, setCart],
   );
 
+  const handleRetry = useCallback(() => {
+    if (!lastFailedAction) return;
+    if (lastFailedAction.kind === 'intent') {
+      void submitIntent(lastFailedAction.text);
+    } else if (lastFailedAction.kind === 'vision') {
+      void handleVisionFile(lastFailedAction.file);
+    } else {
+      void handleSmartBundle(lastFailedAction.id);
+    }
+  }, [lastFailedAction, submitIntent, handleVisionFile, handleSmartBundle]);
+
+  const handleChipClick = useCallback(
+    (sample: string) => {
+      setIntentText(sample);
+      void submitIntent(sample);
+    },
+    [submitIntent],
+  );
+
+  const activeStages = loadingKind ? LOADING_STAGES[loadingKind] : [];
+  const isFlash = mode === 'flash';
+  const progressPct = activeStages.length > 0 ? Math.min(90, Math.round(((loadingStage + 1) / activeStages.length) * 85)) : 30;
+
   return (
-    <div className="relative">
+    <div className="relative overflow-x-clip">
       {error && (
-        <div className="sticky top-0 z-30 mx-auto max-w-2xl px-3 sm:px-4">
-          <div className="mt-3 flex flex-col sm:flex-row sm:items-center sm:justify-between rounded-xl border border-red-200 bg-red-50 px-3 sm:px-4 py-3 text-sm text-red-700 gap-2">
-            <span className="break-words">{error}</span>
-            <button onClick={() => setError(null)} className="self-end sm:self-auto sm:ml-3 font-medium underline text-xs sm:text-sm whitespace-nowrap">
-              Dismiss
-            </button>
+        <div className="sticky top-14 z-30 mx-auto max-w-3xl px-3 sm:top-16 sm:px-4">
+          <div
+            role="alert"
+            className="mt-3 flex flex-col gap-2 rounded-2xl border border-red-200 bg-red-50 px-3 py-3 text-sm text-red-700 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:px-4"
+          >
+            <span className="min-w-0 break-words">{error}</span>
+            <div className="flex shrink-0 items-center gap-3 self-end sm:self-auto">
+              {lastFailedAction && (
+                <button
+                  type="button"
+                  onClick={handleRetry}
+                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl bg-red-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-red-700"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  Try again
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setError(null);
+                  setLastFailedAction(null);
+                }}
+                className="whitespace-nowrap text-xs font-medium underline hover:text-red-900 sm:text-sm"
+              >
+                Dismiss
+              </button>
+            </div>
           </div>
         </div>
       )}
 
-      {loadingMsg && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-white/70 backdrop-blur-sm">
-          <div className="flex flex-col items-center gap-3 px-4">
-            {mode === 'flash' ? (
-              <BoltIcon className="flash-bolt h-10 w-10 sm:h-12 sm:w-12 text-red-600" />
-            ) : (
-              <span className="h-8 w-8 sm:h-10 sm:w-10 animate-spin rounded-full border-4 border-gray-200 border-t-[var(--accent)]" />
+      {isLoading && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/25 px-4 backdrop-blur-sm"
+          role="status"
+          aria-live="polite"
+        >
+          <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+            <div className="mb-4 flex items-center gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--accent)] text-white shadow-sm">
+                {isFlash ? (
+                  <BoltIcon className="flash-bolt h-6 w-6" />
+                ) : (
+                  <Sparkles className="h-5 w-5 animate-pulse" strokeWidth={1.75} />
+                )}
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-slate-900">
+                  {activeStages[loadingStage] ?? 'Preparing your basket...'}
+                </p>
+                <p className="text-xs text-slate-500">
+                  {isFlash ? 'Flash Mode (3-tier baskets)' : 'Quick Mode (top brand picks)'}
+                </p>
+              </div>
+            </div>
+
+            <div className="mb-4 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+              <div
+                className="h-full rounded-full bg-[var(--accent)] transition-all duration-700 ease-out"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+
+            <ul className="space-y-2.5">
+              {activeStages.map((stage, idx) => {
+                const done = idx < loadingStage;
+                const current = idx === loadingStage;
+                return (
+                  <li key={stage} className="flex items-center gap-2.5 text-xs sm:text-sm">
+                    {done ? (
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--accent)]" strokeWidth={1.75} />
+                    ) : current ? (
+                      <span
+                        className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-slate-200"
+                        style={{ borderTopColor: 'var(--accent)' }}
+                      />
+                    ) : (
+                      <span className="h-2.5 w-2.5 shrink-0 translate-x-[3px] rounded-full bg-slate-300" />
+                    )}
+                    <span
+                      className={
+                        current
+                          ? 'font-medium text-slate-900'
+                          : done
+                            ? 'text-slate-600'
+                            : 'text-slate-500'
+                      }
+                    >
+                      {stage}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+
+            {isSlowRequest && (
+              <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-center text-xs text-amber-800 animate-fade-in">
+                Waking up our servers. First search can take up to 20 seconds.
+              </p>
             )}
-            <span className="text-xs sm:text-sm font-medium text-gray-600 text-center">{loadingMsg}</span>
           </div>
         </div>
       )}
 
-      <main className="mx-auto max-w-2xl px-3 sm:px-4 pb-16">
+      <div className="mx-auto max-w-3xl px-3 pb-14 sm:px-6">
         <section className="pt-6 sm:pt-8">
-          <div className="mb-4 sm:mb-6 flex flex-col items-center gap-2 sm:gap-3">
-            {mode === 'flash' ? (
-              <div className="flex items-center gap-2 text-red-600">
-                <BoltIcon className="flash-bolt h-6 w-6 sm:h-7 sm:w-7" />
-                <span className="text-base sm:text-lg font-extrabold uppercase tracking-wide">Flash Mode</span>
-              </div>
-            ) : (
-              <div className="flex items-center gap-2" style={{ color: 'var(--accent)' }}>
-                <GridIcon className="h-6 w-6 sm:h-7 sm:w-7" />
-                <span className="text-base sm:text-lg font-extrabold uppercase tracking-wide">Quick Mode</span>
-              </div>
-            )}
+          {/* Compact Hero Framing */}
+          <div className="mb-4 text-center sm:mb-5">
+            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
+              What&apos;s on your list{' '}
+              <span className="text-[var(--accent)] transition-colors duration-200">
+                today?
+              </span>
+            </h1>
+            <p className="mx-auto mt-1.5 max-w-lg text-sm text-slate-600 sm:text-base">
+              Type a recipe, craving, or errand to get a ready-to-buy basket in seconds.
+            </p>
+          </div>
+
+          {/* Mode Header + Switcher + Dynamic Helper Caption */}
+          <div className="mb-4 flex flex-col items-center gap-2 sm:mb-5">
+            <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--accent)] transition-colors duration-200 sm:text-sm">
+              {isFlash ? (
+                <BoltIcon className="flash-bolt h-4 w-4 sm:h-5 sm:w-5" />
+              ) : (
+                <GridIcon className="h-4 w-4 sm:h-5 sm:w-5" />
+              )}
+              <span>{isFlash ? 'Flash Mode' : 'Quick Mode'}</span>
+            </div>
             <ModeToggle mode={mode} onChange={setMode} />
+            <p className="max-w-md px-2 text-center text-xs text-slate-600 sm:text-[13px]">
+              {isFlash
+                ? 'Pick from Budget, Balanced, or Premium baskets ready to check out.'
+                : 'Browse top picks by item and swap brands as you like.'}
+            </p>
           </div>
 
           <IntentBar
             value={intentText}
             onChange={setIntentText}
             onSubmit={submitIntent}
-            onVisionStart={() => setError(null)}
+            onVisionStart={() => {
+              setError(null);
+              setLastFailedAction(null);
+            }}
             onVisionFile={handleVisionFile}
             onRecognized={(text) => setIntentText(text)}
-            onError={setError}
-            disabled={!!loadingMsg}
+            onError={(msg) => {
+              setLastFailedAction(null);
+              setError(msg);
+            }}
+            disabled={isLoading}
           />
+
+          {/* 1-Click Sample Intent Chips */}
+          <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2 px-1">
+            {SAMPLE_INTENTS.map((sample) => (
+              <button
+                key={sample}
+                type="button"
+                disabled={isLoading}
+                onClick={() => handleChipClick(sample)}
+                className="rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 shadow-sm transition-all duration-200 hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)] active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {sample}
+              </button>
+            ))}
+          </div>
         </section>
 
         <section className="mt-8 sm:mt-10">
           <Homepage
             onIntent={submitIntent}
             onBundle={handleSmartBundle}
-            disabled={!!loadingMsg}
+            disabled={isLoading}
           />
         </section>
-      </main>
+      </div>
     </div>
   );
 }

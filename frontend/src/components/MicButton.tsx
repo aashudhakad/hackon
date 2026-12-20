@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 
 const MAX_DURATION_MS = 60_000;
@@ -27,6 +27,7 @@ type SpeechRecognitionLike = {
   maxAlternatives: number;
   start: () => void;
   stop: () => void;
+  abort?: () => void;
   onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
   onerror: ((e: { error: string }) => void) | null;
   onend: (() => void) | null;
@@ -44,14 +45,16 @@ function getRecognizer(): SpeechRecognitionLike | null {
 type Status = 'idle' | 'recording' | 'processing';
 
 /**
- * Mic_Button + Voice_Capture (Requirement 13).
- * Uses the browser Client_Speech_Recognizer when available (no backend call);
- * otherwise records via MediaRecorder and posts the clip to /api/audio-intent.
+ * MicButton + Voice capture.
+ * Uses the browser SpeechRecognition API when available; otherwise records via
+ * MediaRecorder and posts the clip to `/api/audio-intent`.
  */
 export function MicButton({ onRecognized, onError, disabled }: MicButtonProps) {
   const [status, setStatus] = useState<Status>('idle');
   const [elapsed, setElapsed] = useState(0);
 
+  const statusRef = useRef<Status>('idle');
+  const mountedRef = useRef(true);
   const recognizerRef = useRef<SpeechRecognitionLike | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -60,6 +63,11 @@ export function MicButton({ onRecognized, onError, disabled }: MicButtonProps) {
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const autoStopRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const updateStatus = (next: Status) => {
+    statusRef.current = next;
+    if (mountedRef.current) setStatus(next);
+  };
+
   const clearTimers = () => {
     if (timerRef.current) clearInterval(timerRef.current);
     if (autoStopRef.current) clearTimeout(autoStopRef.current);
@@ -67,26 +75,73 @@ export function MicButton({ onRecognized, onError, disabled }: MicButtonProps) {
     autoStopRef.current = null;
   };
 
+  const stopStream = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      clearTimers();
+
+      if (recognizerRef.current) {
+        recognizerRef.current.onresult = null;
+        recognizerRef.current.onerror = null;
+        recognizerRef.current.onend = null;
+        try {
+          if (recognizerRef.current.abort) recognizerRef.current.abort();
+          else recognizerRef.current.stop();
+        } catch {
+          // Ignore stop/abort errors on unmount.
+        }
+        recognizerRef.current = null;
+      }
+
+      if (mediaRecorderRef.current) {
+        mediaRecorderRef.current.ondataavailable = null;
+        mediaRecorderRef.current.onstop = null;
+        try {
+          if (mediaRecorderRef.current.state !== 'inactive') {
+            mediaRecorderRef.current.stop();
+          }
+        } catch {
+          // Ignore recorder stop errors on unmount.
+        }
+        mediaRecorderRef.current = null;
+      }
+
+      stopStream();
+    };
+  }, []);
+
   const handleResult = (text: string) => {
     const prepared = prepare(text);
-    setStatus('idle');
+    updateStatus('idle');
     if (prepared === null) {
-      onError('No speech was recognized. Please record again or type your intent.');
+      if (mountedRef.current) {
+        onError('No speech was recognized. Please record again or type your request.');
+      }
       return;
     }
-    onRecognized(prepared);
+    if (mountedRef.current) onRecognized(prepared);
   };
 
   const startTimers = (onAutoStop: () => void) => {
     startedAtRef.current = Date.now();
     setElapsed(0);
     timerRef.current = setInterval(() => {
-      setElapsed(Math.floor((Date.now() - startedAtRef.current) / 1000));
+      if (mountedRef.current) {
+        setElapsed(Math.floor((Date.now() - startedAtRef.current) / 1000));
+      }
     }, 250);
     autoStopRef.current = setTimeout(onAutoStop, MAX_DURATION_MS);
   };
 
-  // --- Client recognizer path (Requirement 13.8) ---
+  // --- Client recognizer path ---
   const startClientRecognition = (recognizer: SpeechRecognitionLike) => {
     recognizerRef.current = recognizer;
     recognizer.lang = 'en-US';
@@ -96,29 +151,40 @@ export function MicButton({ onRecognized, onError, disabled }: MicButtonProps) {
     recognizer.onresult = (e) => {
       const transcript = e.results?.[0]?.[0]?.transcript ?? '';
       clearTimers();
+      recognizerRef.current = null;
       handleResult(transcript);
     };
     recognizer.onerror = (e) => {
       clearTimers();
-      setStatus('idle');
+      recognizerRef.current = null;
+      updateStatus('idle');
+      if (!mountedRef.current || e.error === 'aborted') return;
       onError(
         e.error === 'no-speech'
-          ? 'No speech was recognized. Please record again or type your intent.'
-          : 'Audio could not be transcribed. Please record again or type your intent.',
+          ? 'No speech was recognized. Please record again or type your request.'
+          : 'Audio could not be transcribed. Please record again or type your request.',
       );
     };
     recognizer.onend = () => {
-      if (status === 'recording') setStatus('processing');
+      clearTimers();
+      recognizerRef.current = null;
+      if (statusRef.current === 'recording') {
+        updateStatus('idle');
+      }
     };
 
-    setStatus('recording');
+    updateStatus('recording');
     startTimers(() => recognizer.stop());
     recognizer.start();
   };
 
-  // --- Server fallback path (Requirement 13.9) ---
+  // --- Server fallback path ---
   const startMediaRecording = async () => {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (!mountedRef.current) {
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
     streamRef.current = stream;
     const recorder = new MediaRecorder(stream);
     mediaRecorderRef.current = recorder;
@@ -129,31 +195,36 @@ export function MicButton({ onRecognized, onError, disabled }: MicButtonProps) {
     };
     recorder.onstop = async () => {
       const durationMs = Date.now() - startedAtRef.current;
-      stream.getTracks().forEach((t) => t.stop());
+      stopStream();
+      mediaRecorderRef.current = null;
+      if (!mountedRef.current) return;
+
       const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
 
       if (durationMs <= 1000) {
-        setStatus('idle');
+        updateStatus('idle');
         onError('No audio was captured. Please record again.');
         return;
       }
       if (blob.size > MAX_BYTES) {
-        setStatus('idle');
+        updateStatus('idle');
         onError('The recording exceeded the maximum allowed size. Please record again.');
         return;
       }
 
-      setStatus('processing');
+      updateStatus('processing');
       try {
         const { recognizedText } = await api.audioIntent(blob, durationMs);
         handleResult(recognizedText);
       } catch (err) {
-        setStatus('idle');
-        onError(err instanceof Error ? err.message : 'Audio could not be processed.');
+        updateStatus('idle');
+        if (mountedRef.current) {
+          onError(err instanceof Error ? err.message : 'Audio could not be processed.');
+        }
       }
     };
 
-    setStatus('recording');
+    updateStatus('recording');
     startTimers(() => stopRecording());
     recorder.start();
   };
@@ -167,15 +238,21 @@ export function MicButton({ onRecognized, onError, disabled }: MicButtonProps) {
         await startMediaRecording();
       }
     } catch {
-      setStatus('idle');
-      onError('Microphone access is required for voice input.');
+      updateStatus('idle');
+      if (mountedRef.current) {
+        onError('Microphone access is required for voice input.');
+      }
     }
   };
 
   const stopRecording = () => {
     clearTimers();
     if (recognizerRef.current) {
-      recognizerRef.current.stop();
+      try {
+        recognizerRef.current.stop();
+      } catch {
+        updateStatus('idle');
+      }
       return;
     }
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
@@ -184,8 +261,8 @@ export function MicButton({ onRecognized, onError, disabled }: MicButtonProps) {
   };
 
   const handleClick = () => {
-    if (status === 'recording') stopRecording();
-    else if (status === 'idle') void startRecording();
+    if (statusRef.current === 'recording') stopRecording();
+    else if (statusRef.current === 'idle') void startRecording();
   };
 
   const isBusy = status !== 'idle';
@@ -195,18 +272,18 @@ export function MicButton({ onRecognized, onError, disabled }: MicButtonProps) {
       type="button"
       disabled={disabled || status === 'processing'}
       onClick={handleClick}
-      title="Speak your intent"
+      title="Speak your request"
       aria-label={status === 'recording' ? 'Stop recording' : 'Start voice input'}
-      className={`flex items-center gap-1 rounded-xl p-3 transition disabled:opacity-40 ${
+      className={`flex items-center gap-1 rounded-xl p-2.5 transition disabled:opacity-40 sm:p-3 ${
         status === 'recording'
           ? 'bg-red-50 text-red-600'
-          : 'text-gray-600 hover:bg-gray-100'
+          : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
       }`}
     >
       {status === 'processing' ? (
-        <span className="inline-block h-5 w-5 animate-spin rounded-full border-2 border-gray-300 border-t-[var(--accent)]" />
+        <span className="inline-block h-5 w-5 animate-spin rounded-full border-2 border-slate-300 border-t-[var(--accent)]" />
       ) : (
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
           <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
           <path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4" />
         </svg>

@@ -5,13 +5,13 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { LoginForm } from '@/components/LoginForm';
 import { useAuth } from '@/lib/auth';
 import { useCart } from '@/lib/cart';
+import { sanitizeCallbackUrl } from '@/lib/navigation';
 
-/** Reads the post-login destination from the query (callbackUrl, with legacy fallback). */
+/** Reads and sanitizes the post-login destination from the query. */
 function useCallbackUrl(): string {
   const searchParams = useSearchParams();
   const cb = searchParams.get('callbackUrl');
-  if (cb) return cb;
-  // Legacy: ?redirect=checkout
+  if (cb) return sanitizeCallbackUrl(cb);
   if (searchParams.get('redirect') === 'checkout') return '/checkout';
   return '/';
 }
@@ -45,11 +45,11 @@ function LoginInner() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gray-50 px-4 py-10">
+    <div className="flex min-h-screen items-center justify-center bg-[#F8F9FA] px-4 py-10">
       <div className="w-full max-w-md">
         {callbackUrl === '/checkout' && (
-          <div className="mb-4 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-center text-sm text-blue-700">
-            Please log in to continue with your order — your cart is saved.
+          <div className="mb-4 rounded-2xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-4 py-3 text-center text-sm font-medium text-[var(--accent)]">
+            Sign in to finish your order. Your cart is saved.
           </div>
         )}
         <LoginForm

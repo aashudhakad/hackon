@@ -19,9 +19,73 @@ export class ApiError extends Error {
   }
 }
 
+const DEFAULT_TIMEOUT_MS = 45_000;
+const UPLOAD_TIMEOUT_MS = 60_000;
+const TRANSIENT_STATUSES = new Set([502, 503, 504]);
+const RETRY_DELAY_MS = 1_200;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function fetchWithTimeout(
+  path: string,
+  init: RequestInit | undefined,
+  timeoutMs: number,
+): Promise<Response> {
+  const controller = new AbortController();
+  let timedOut = false;
+
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  const externalSignal = init?.signal;
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+
+  try {
+    return await fetch(path, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (timedOut) {
+      throw new ApiError(
+        'Request timed out. Our servers may be waking up, please try again.',
+        'TIMEOUT',
+        504,
+      );
+    }
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new ApiError('Request was cancelled. Please try again.', 'ABORTED', 0);
+    }
+    throw new ApiError(
+      'Unable to reach the server right now. Check your connection and try again.',
+      'NETWORK_ERROR',
+      0,
+    );
+  } finally {
+    clearTimeout(timer);
+    if (externalSignal) {
+      externalSignal.removeEventListener('abort', onExternalAbort);
+    }
+  }
+}
+
+function authHeaders(): Record<string, string> {
+  if (typeof window === 'undefined') return {};
+  const token = localStorage.getItem('auth_token');
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  let headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+
   // Merge existing headers if any
   if (init?.headers) {
     const existingHeaders = new Headers(init.headers);
@@ -31,36 +95,41 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   // Add JWT token if available
-  if (typeof window !== 'undefined') {
-    const token = localStorage.getItem('auth_token');
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    }
-  }
+  Object.assign(headers, authHeaders());
 
-  const res = await fetch(path, {
-    headers,
-    ...init,
-  });
+  const method = (init?.method ?? 'GET').toUpperCase();
+  const isIdempotentGet = method === 'GET';
+  const maxAttempts = isIdempotentGet ? 2 : 1;
+
+  let res!: Response;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    res = await fetchWithTimeout(path, { ...init, headers }, DEFAULT_TIMEOUT_MS);
+    if (isIdempotentGet && attempt < maxAttempts && TRANSIENT_STATUSES.has(res.status)) {
+      await sleep(RETRY_DELAY_MS);
+      continue;
+    }
+    break;
+  }
 
   const data = await res.json().catch(() => ({}));
 
   if (!res.ok) {
     const err = (data as { error?: { code?: string; message?: string; rawText?: string } }).error;
 
-    // Handle 401 - token expired or invalid
+    // Handle 401 cleanly without hard-reloading the page
     if (res.status === 401 && typeof window !== 'undefined') {
       localStorage.removeItem('auth_token');
       localStorage.removeItem('user');
-      // Redirect to login if not already there
-      if (!window.location.pathname.includes('/login') && !window.location.pathname.includes('/signup')) {
-        window.location.href = '/login';
-      }
+      window.dispatchEvent(new Event('clickon:unauthorized'));
     }
 
+    const fallbackMessage = TRANSIENT_STATUSES.has(res.status)
+      ? 'The server is waking up. Please try again in a few seconds.'
+      : 'Request failed';
+
     throw new ApiError(
-      err?.message ?? 'Request failed',
-      err?.code ?? 'UNKNOWN',
+      err?.message ?? fallbackMessage,
+      err?.code ?? (TRANSIENT_STATUSES.has(res.status) ? 'SERVER_UNAVAILABLE' : 'UNKNOWN'),
       res.status,
       err?.rawText,
     );
@@ -190,11 +259,22 @@ export const api = {
   async vision(file: File): Promise<VisionResponse> {
     const form = new FormData();
     form.append('image', file);
-    const res = await fetch('/api/vision', { method: 'POST', body: form });
+    const res = await fetchWithTimeout(
+      '/api/vision',
+      { method: 'POST', headers: authHeaders(), body: form },
+      UPLOAD_TIMEOUT_MS,
+    );
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       const err = (data as { error?: { code?: string; message?: string } }).error;
-      throw new ApiError(err?.message ?? 'Vision failed', err?.code ?? 'UNKNOWN', res.status);
+      throw new ApiError(
+        err?.message ??
+          (TRANSIENT_STATUSES.has(res.status)
+            ? 'The server is waking up. Please try again in a few seconds.'
+            : 'Vision failed'),
+        err?.code ?? (TRANSIENT_STATUSES.has(res.status) ? 'SERVER_UNAVAILABLE' : 'UNKNOWN'),
+        res.status,
+      );
     }
     return data as VisionResponse;
   },
@@ -207,13 +287,20 @@ export const api = {
   async imageIntent(file: File): Promise<ImageIntentResponse> {
     const form = new FormData();
     form.append('image', file);
-    const res = await fetch('/api/image-intent', { method: 'POST', body: form });
+    const res = await fetchWithTimeout(
+      '/api/image-intent',
+      { method: 'POST', headers: authHeaders(), body: form },
+      UPLOAD_TIMEOUT_MS,
+    );
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       const err = (data as { error?: { code?: string; message?: string } }).error;
       throw new ApiError(
-        err?.message ?? 'Image analysis failed',
-        err?.code ?? 'UNKNOWN',
+        err?.message ??
+          (TRANSIENT_STATUSES.has(res.status)
+            ? 'The server is waking up. Please try again in a few seconds.'
+            : 'Image analysis failed'),
+        err?.code ?? (TRANSIENT_STATUSES.has(res.status) ? 'SERVER_UNAVAILABLE' : 'UNKNOWN'),
         res.status,
       );
     }
@@ -225,11 +312,22 @@ export const api = {
     const form = new FormData();
     form.append('audio', blob, 'clip.webm');
     form.append('durationMs', String(durationMs));
-    const res = await fetch('/api/audio-intent', { method: 'POST', body: form });
+    const res = await fetchWithTimeout(
+      '/api/audio-intent',
+      { method: 'POST', headers: authHeaders(), body: form },
+      UPLOAD_TIMEOUT_MS,
+    );
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       const err = (data as { error?: { code?: string; message?: string } }).error;
-      throw new ApiError(err?.message ?? 'Audio failed', err?.code ?? 'UNKNOWN', res.status);
+      throw new ApiError(
+        err?.message ??
+          (TRANSIENT_STATUSES.has(res.status)
+            ? 'The server is waking up. Please try again in a few seconds.'
+            : 'Audio failed'),
+        err?.code ?? (TRANSIENT_STATUSES.has(res.status) ? 'SERVER_UNAVAILABLE' : 'UNKNOWN'),
+        res.status,
+      );
     }
     return data as { recognizedText: string };
   },

@@ -9,26 +9,18 @@ import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { PaymentModal } from '@/components/PaymentModal';
 import { ProductImage } from '@/components/ProductImage';
 import { toCheckoutItems } from '@/lib/bundle';
+import { formatPrice } from '@/lib/format';
 import { PaymentMethod } from '@/lib/types';
 
 function CheckoutPageContent() {
   const router = useRouter();
   const { user } = useAuth();
-  const { cart, total, count, currency, resetCart } = useCart();
-  
+  const { cart, total, count, currency, isHydrated, resetCart } = useCart();
+
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [showPaymentModal, setShowPaymentModal] = useState(true);
-  const [isInitialized, setIsInitialized] = useState(false);
-  const [isSuccess, setIsSuccess] = useState(false); // Fix: Success flag to prevent race condition redirect
-
-  // Wait for cart to initialize before checking for redirect
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setIsInitialized(true);
-    }, 100);
-    return () => clearTimeout(timer);
-  }, []);
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [isSuccess, setIsSuccess] = useState(false); // Success flag to prevent race condition redirect
 
   const confirmPayment = useCallback(
     async (method: PaymentMethod) => {
@@ -57,81 +49,81 @@ function CheckoutPageContent() {
     [cart, resetCart, router],
   );
 
-  // Redirect if cart is empty (only after initialization AND if an order wasn't just successfully placed)
+  // Redirect if cart is empty (only after hydration AND if an order wasn't just successfully placed)
   useEffect(() => {
-    if (isInitialized && cart.length === 0 && !isSuccess) {
+    if (isHydrated && cart.length === 0 && !isSuccess) {
       router.push('/cart');
     }
-  }, [isInitialized, cart.length, router, isSuccess]);
+  }, [isHydrated, cart.length, router, isSuccess]);
 
-  // Show loading while initializing
-  if (!isInitialized) {
+  // Show loading while cart state hydrates from localStorage
+  if (!isHydrated) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
+      <div className="flex min-h-[60vh] items-center justify-center">
         <div className="flex flex-col items-center gap-3">
-          <div className="h-10 w-10 animate-spin rounded-full border-4 border-gray-200 border-t-blue-600" />
-          <span className="text-sm text-gray-600">Loading...</span>
+          <div className="h-10 w-10 animate-spin rounded-full border-4 border-gray-200 border-t-[var(--accent)]" />
+          <span className="text-sm text-gray-600">Loading…</span>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <main className="mx-auto max-w-4xl px-3 sm:px-4 py-6 sm:py-8">
+    <div className="min-h-screen overflow-x-clip bg-[#F8F9FA]">
+      <div className="mx-auto max-w-5xl px-3 py-6 sm:px-6 sm:py-8">
         <div className="mb-4 sm:mb-6">
           <button
             onClick={() => router.push('/cart')}
-            className="text-xs sm:text-sm text-gray-500 hover:text-gray-800 flex items-center gap-1"
+            className="flex items-center gap-1 text-xs font-medium text-slate-600 transition hover:text-slate-900 sm:text-sm"
           >
-            ← Back to Cart
+            ← Back to Basket
           </button>
         </div>
 
-        <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-6 sm:mb-8">Checkout</h1>
+        <h1 className="mb-6 text-2xl font-bold text-slate-900 sm:mb-8 sm:text-3xl">Checkout</h1>
 
         {error && (
-          <div className="mb-6 p-3 sm:p-4 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
+          <div className="mb-6 rounded-2xl border border-red-200 bg-red-50 p-3 text-sm text-red-700 sm:p-4">
             {error}
           </div>
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 lg:gap-8">
           {/* Order Details */}
-          <div className="lg:col-span-2 space-y-4 sm:space-y-6">
+          <div className="space-y-4 sm:space-y-6 lg:col-span-2">
             {/* Customer Info */}
-            <div className="bg-white rounded-xl shadow-sm p-4 sm:p-6">
-              <h2 className="text-base sm:text-lg font-semibold text-gray-900 mb-3 sm:mb-4">Customer Information</h2>
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+              <h2 className="mb-3 text-base font-semibold text-slate-900 sm:mb-4 sm:text-lg">Customer Information</h2>
               <div className="space-y-3">
                 <div>
-                  <label className="text-xs sm:text-sm font-medium text-gray-700">Email</label>
-                  <p className="text-sm sm:text-base text-gray-900 break-words">{user?.email}</p>
+                  <label className="text-xs font-medium text-slate-600 sm:text-sm">Email</label>
+                  <p className="break-words text-sm text-slate-900 sm:text-base">{user?.email}</p>
                 </div>
               </div>
             </div>
 
             {/* Order Items */}
-            <div className="bg-white rounded-xl shadow-sm p-4 sm:p-6">
-              <h2 className="text-base sm:text-lg font-semibold text-gray-900 mb-3 sm:mb-4">Order Items</h2>
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+              <h2 className="mb-3 text-base font-semibold text-slate-900 sm:mb-4 sm:text-lg">Order Items</h2>
               <div className="space-y-3 sm:space-y-4">
                 {cart.map((line) => (
                   <div key={line.product.id} className="flex gap-3 sm:gap-4">
-                    <div className="w-16 h-16 sm:w-20 sm:h-20 shrink-0 rounded-lg overflow-hidden bg-gray-50">
+                    <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-slate-50 sm:h-20 sm:w-20">
                       <ProductImage
                         src={line.product.image}
                         alt={line.product.name}
                         category={line.product.component}
                         brand={line.product.brand}
-                        className="w-full h-full object-cover"
+                        className="h-full w-full object-cover"
                       />
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <h3 className="text-sm sm:text-base font-medium text-gray-900 truncate">{line.product.name}</h3>
-                      <p className="text-xs sm:text-sm text-gray-600">Quantity: {line.quantity}</p>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="truncate text-sm font-medium text-slate-900 sm:text-base">{line.product.name}</h3>
+                      <p className="text-xs text-slate-600 sm:text-sm">Quantity: {line.quantity}</p>
                     </div>
-                    <div className="text-right">
-                      <p className="text-sm sm:text-base font-medium text-gray-900">
-                        {line.product.currency} {(line.product.price * line.quantity).toFixed(2)}
+                    <div className="shrink-0 text-right">
+                      <p className="whitespace-nowrap text-xs font-semibold tabular-nums text-slate-900 sm:text-base">
+                        {formatPrice(line.product.price * line.quantity, line.product.currency)}
                       </p>
                     </div>
                   </div>
@@ -142,35 +134,49 @@ function CheckoutPageContent() {
 
           {/* Order Summary */}
           <div className="lg:col-span-1">
-            <div className="bg-white rounded-xl shadow-sm p-4 sm:p-6 sticky top-20 sm:top-24">
-              <h2 className="text-base sm:text-lg font-semibold text-gray-900 mb-4">Order Summary</h2>
-              
-              <div className="space-y-3 mb-6">
+            <div className="sticky top-20 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:top-24 sm:p-6">
+              <h2 className="mb-4 text-base font-semibold text-slate-900 sm:text-lg">Order Summary</h2>
+
+              <div className="mb-6 space-y-3">
                 <div className="flex justify-between text-xs sm:text-sm">
-                  <span className="text-gray-600">Subtotal ({count} items)</span>
-                  <span className="font-medium text-gray-900">{currency} {total.toFixed(2)}</span>
+                  <span className="text-slate-600">Subtotal ({count} {count === 1 ? 'item' : 'items'})</span>
+                  <span className="font-medium tabular-nums text-slate-900">{formatPrice(total, currency)}</span>
                 </div>
                 <div className="flex justify-between text-xs sm:text-sm">
-                  <span className="text-gray-600">Shipping</span>
-                  <span className="font-medium text-green-600">FREE</span>
+                  <span className="text-slate-600">Delivery</span>
+                  <span className="font-semibold text-[var(--accent)]">FREE</span>
                 </div>
                 <div className="flex justify-between text-xs sm:text-sm">
-                  <span className="text-gray-600">Tax</span>
-                  <span className="font-medium text-gray-900">{currency} 0.00</span>
+                  <span className="text-slate-600">Tax</span>
+                  <span className="font-medium tabular-nums text-slate-900">{formatPrice(0, currency)}</span>
                 </div>
-                <div className="border-t border-gray-200 pt-3 flex justify-between">
-                  <span className="text-sm sm:text-base font-semibold text-gray-900">Total</span>
-                  <span className="text-base sm:text-lg font-bold text-gray-900">{currency} {total.toFixed(2)}</span>
+                <div className="flex justify-between border-t border-slate-200 pt-3">
+                  <span className="text-sm font-semibold text-slate-900 sm:text-base">Total</span>
+                  <span className="text-base font-bold tabular-nums text-slate-900 sm:text-lg">
+                    {formatPrice(total, currency)}
+                  </span>
                 </div>
               </div>
 
-              <div className="text-[10px] sm:text-xs text-gray-500 mb-4">
-                By placing your order, you agree to our terms and conditions.
-              </div>
+              <button
+                type="button"
+                disabled={submitting || cart.length === 0}
+                onClick={() => {
+                  setError(null);
+                  setShowPaymentModal(true);
+                }}
+                className="mb-3 w-full rounded-xl bg-[var(--accent)] px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:opacity-50 sm:text-base"
+              >
+                Place Order
+              </button>
+
+              <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                Demo checkout: no real payment will be charged.
+              </p>
             </div>
           </div>
         </div>
-      </main>
+      </div>
 
       {/* Payment Modal */}
       {showPaymentModal && (
@@ -178,7 +184,7 @@ function CheckoutPageContent() {
           total={total}
           currency={currency}
           submitting={submitting}
-          onCancel={() => router.push('/cart')}
+          onCancel={() => setShowPaymentModal(false)}
           onConfirm={confirmPayment}
         />
       )}

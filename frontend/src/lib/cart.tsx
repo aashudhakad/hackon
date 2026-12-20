@@ -44,6 +44,8 @@ interface CartContextType {
   total: number;
   count: number;
   currency: string;
+  /** True once initial cart state has been hydrated from localStorage. */
+  isHydrated: boolean;
 
   setCart: (cart: CartLine[]) => void;
   addToCart: (product: Product) => void;
@@ -113,6 +115,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   // localStorage key the cart is currently bound to.
   const [storageKey, setStorageKey] = useState<string>(GUEST_KEY);
+  // Reactive hydration flag so pages can wait for localStorage load without timeouts.
+  const [isHydrated, setIsHydrated] = useState(false);
   // Persistence is gated until the first identity-driven hydration runs.
   const hydratedRef = useRef(false);
   // Tracks the last applied identity so we only re-bind/merge on real changes.
@@ -181,11 +185,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
     lastIdentityRef.current = uid;
     hydratedRef.current = true;
+    setIsHydrated(true);
   }, [user?.id, authLoading, performMerge, applyState]);
 
-  // Persist on any change — only after hydration and to the active key.
+  // Persist on any change — only after hydration has committed and to the active key.
   useEffect(() => {
-    if (typeof window === 'undefined' || !hydratedRef.current) return;
+    if (typeof window === 'undefined' || !isHydrated) return;
     const snapshot: PersistedCart = {
       cart,
       mode,
@@ -198,7 +203,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       unfulfilled,
     };
     localStorage.setItem(storageKey, JSON.stringify(snapshot));
-  }, [cart, mode, submittedIntent, categories, rows, tiers, flashTier, crossSell, unfulfilled, storageKey]);
+  }, [isHydrated, cart, mode, submittedIntent, categories, rows, tiers, flashTier, crossSell, unfulfilled, storageKey]);
 
   const total = cartTotal(cart);
   const count = cartCount(cart);
@@ -239,6 +244,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     const { key, merged } = performMerge(uid);
     hydratedRef.current = true;
     lastIdentityRef.current = uid;
+    setIsHydrated(true);
     setStorageKey(key);
     applyState(merged);
   }, [performMerge, applyState]);
@@ -275,6 +281,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         total,
         count,
         currency,
+        isHydrated,
         setCart,
         addToCart,
         incrementItem,

@@ -1,6 +1,23 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import {
+  Briefcase,
+  CloudRain,
+  Coffee,
+  Dumbbell,
+  GlassWater,
+  Heart,
+  Home,
+  Pill,
+  Popcorn,
+  ShoppingBag,
+  Sparkles,
+  SprayCan,
+  TrendingUp,
+  Utensils,
+  Zap,
+} from 'lucide-react';
 import { api } from '@/lib/api';
 import { getGeo, tzOffsetMinutes } from '@/lib/geo';
 import { getCached, setCached } from '@/lib/clientCache';
@@ -23,28 +40,30 @@ const TIME_GREETING: Record<string, string> = {
   morning: 'Good morning',
   afternoon: 'Good afternoon',
   evening: 'Good evening',
-  night: 'Up late',
+  night: 'Late night',
 };
 
-// 🎯 Smart Icon Mapper Logic
-const getIconForBundle = (id: string, label: string) => {
+function renderBundleIcon(id: string, label: string) {
   const t = label.toLowerCase();
   const i = id.toLowerCase();
-  
-  if (i.includes('movie') || t.includes('movie')) return '🍿';
-  if (i.includes('maggi') || t.includes('maggi') || t.includes('noodle')) return '🍜';
-  if (i.includes('workout') || t.includes('gym')) return '🏋️‍♂️';
-  if (i.includes('guest') || t.includes('host')) return '🏠';
-  if (i.includes('rain') || t.includes('weather')) return '🌧️';
-  if (i.includes('clean') || t.includes('wash') || t.includes('emergency')) return '🧹';
-  if (i.includes('breakfast') || t.includes('morning')) return '🍳';
-  if (i.includes('hangover') || t.includes('party')) return '🍋';
-  if (i.includes('period') || t.includes('cramp') || t.includes('care')) return '🌸';
-  if (i.includes('office') || t.includes('desk')) return '💻';
-  if (i.includes('recovery') || t.includes('sick')) return '💊';
-  
-  return '🛍️'; // Default
-};
+  const cls = 'h-5 w-5 text-[var(--accent)] transition-colors duration-200';
+
+  if (i.includes('movie') || t.includes('movie')) return <Popcorn className={cls} strokeWidth={1.75} />;
+  if (i.includes('maggi') || t.includes('maggi') || t.includes('noodle')) return <Utensils className={cls} strokeWidth={1.75} />;
+  if (i.includes('workout') || t.includes('gym')) return <Dumbbell className={cls} strokeWidth={1.75} />;
+  if (i.includes('guest') || t.includes('host')) return <Home className={cls} strokeWidth={1.75} />;
+  if (i.includes('rain') || t.includes('weather')) return <CloudRain className={cls} strokeWidth={1.75} />;
+  if (i.includes('clean') || t.includes('wash') || t.includes('emergency')) return <SprayCan className={cls} strokeWidth={1.75} />;
+  if (i.includes('breakfast') || t.includes('morning') || t.includes('coffee') || t.includes('tea')) {
+    return <Coffee className={cls} strokeWidth={1.75} />;
+  }
+  if (i.includes('hangover') || t.includes('party')) return <GlassWater className={cls} strokeWidth={1.75} />;
+  if (i.includes('period') || t.includes('cramp') || t.includes('care')) return <Heart className={cls} strokeWidth={1.75} />;
+  if (i.includes('office') || t.includes('desk')) return <Briefcase className={cls} strokeWidth={1.75} />;
+  if (i.includes('recovery') || t.includes('sick')) return <Pill className={cls} strokeWidth={1.75} />;
+
+  return <ShoppingBag className={cls} strokeWidth={1.75} />;
+}
 
 export function Homepage({ onIntent, onBundle, disabled }: HomepageProps) {
   const [data, setData] = useState<HomepageFull | null>(null);
@@ -89,8 +108,8 @@ export function Homepage({ onIntent, onBundle, disabled }: HomepageProps) {
 
   if (error || !data) {
     return (
-      <div className="rounded-2xl border border-gray-200 bg-white p-6 text-center text-sm text-gray-500">
-        Couldn&apos;t load recommendations right now. You can still type or speak your intent above.
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-600 shadow-sm">
+        Recommendations are temporarily unavailable. Use the bar above to build a basket.
       </div>
     );
   }
@@ -101,15 +120,15 @@ export function Homepage({ onIntent, onBundle, disabled }: HomepageProps) {
 
   return (
     <div className="space-y-9">
-      {/* Personalized */}
+      {/* Picks for you */}
       {personalized.intents.length > 0 && (
         <section>
           <SectionHeader
-            title="Personalized for you"
-            subtitle={`${TIME_GREETING[ctx.timeBucket]} · ${ctx.weather.condition}`}
-            icon="✨"
+            title="Picked for right now"
+            subtitle={`${TIME_GREETING[ctx.timeBucket] ?? 'Today'} · ${ctx.weather.condition}`}
+            icon={<Sparkles className="h-4 w-4 text-[var(--accent)]" strokeWidth={1.75} />}
           />
-          <div className="flex gap-3 overflow-x-auto pb-1">
+          <div className="-mx-3 flex snap-x snap-mandatory items-stretch gap-3 overflow-x-auto px-3 pb-2 sm:mx-0 sm:px-0">
             {personalized.intents.map((i) => (
               <IntentCard key={i.id} intent={i} onClick={handleIntent} />
             ))}
@@ -120,8 +139,11 @@ export function Homepage({ onIntent, onBundle, disabled }: HomepageProps) {
       {/* Trending */}
       {trending.intents.length > 0 && (
         <section>
-          <SectionHeader title="Trending near you" icon="📍" />
-          <div className="flex gap-3 overflow-x-auto pb-1">
+          <SectionHeader
+            title="Trending near you"
+            icon={<TrendingUp className="h-4 w-4 text-[var(--accent)]" strokeWidth={1.75} />}
+          />
+          <div className="-mx-3 flex snap-x snap-mandatory items-stretch gap-3 overflow-x-auto px-3 pb-2 sm:mx-0 sm:px-0">
             {trending.intents.map((i, idx) => (
               <TrendingCard key={i.id} intent={i} rank={idx + 1} onClick={handleIntent} />
             ))}
@@ -129,10 +151,14 @@ export function Homepage({ onIntent, onBundle, disabled }: HomepageProps) {
         </section>
       )}
 
-      {/* Smart Bundles (NOW UPDATED WITH PREMIUM ICONS) */}
+      {/* Ready Baskets */}
       {smartBundles.smartBundles.length > 0 && (
         <section>
-          <SectionHeader title="Smart bundles" subtitle="One-tap baskets" icon="⚡" />
+          <SectionHeader
+            title="Ready baskets"
+            subtitle="Tap to open"
+            icon={<Zap className="h-4 w-4 text-[var(--accent)]" strokeWidth={1.75} />}
+          />
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {smartBundles.smartBundles.map((b) => (
               <button
@@ -140,20 +166,12 @@ export function Homepage({ onIntent, onBundle, disabled }: HomepageProps) {
                 type="button"
                 disabled={disabled}
                 onClick={() => onBundle(b.id)}
-                className="group relative flex h-28 flex-col items-center justify-center gap-2 overflow-hidden rounded-2xl border border-gray-200 bg-white p-3 shadow-sm transition-all duration-200 hover:border-[var(--accent)] hover:shadow-md active:scale-95 disabled:opacity-50"
+                className="group flex h-28 flex-col items-center justify-center gap-2.5 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm transition-all duration-200 hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)]/50 hover:shadow-card active:scale-95 disabled:opacity-50"
               >
-                {/* Subtle Hover Gradient */}
-                <div className="absolute inset-0 bg-gradient-to-br from-gray-50 to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
-                
-                {/* 3D Emoji Icon wrapper */}
-                <div className="relative z-10 flex h-10 w-10 items-center justify-center rounded-full bg-gray-50 transition-transform duration-300 group-hover:scale-110 group-hover:bg-white group-hover:shadow-sm">
-                  <span className="text-2xl drop-shadow-sm">
-                    {getIconForBundle(b.id, b.label)}
-                  </span>
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent-soft)] transition-transform duration-200 group-hover:scale-105">
+                  {renderBundleIcon(b.id, b.label)}
                 </div>
-                
-                {/* Label */}
-                <span className="relative z-10 line-clamp-2 text-center text-xs font-semibold leading-tight text-gray-700 transition-colors group-hover:text-gray-900">
+                <span className="line-clamp-2 text-center text-xs font-semibold leading-tight text-slate-800 sm:text-sm">
                   {b.label}
                 </span>
               </button>

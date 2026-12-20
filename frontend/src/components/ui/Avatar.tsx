@@ -2,7 +2,6 @@
 
 import Image from 'next/image';
 import { useState } from 'react';
-import { useCart } from '@/lib/cart';
 
 interface AvatarProps {
   src?: string | null;
@@ -18,9 +17,6 @@ export function Avatar({
   className = '',
 }: AvatarProps) {
   const [errored, setErrored] = useState(false);
-  const { mode } = useCart();
-
-  const isFlash = mode === 'flash';
 
   const initial = (name.trim()[0] || 'U').toUpperCase();
 
@@ -46,11 +42,7 @@ export function Avatar({
 
   return (
     <span
-      className={`flex items-center justify-center rounded-full font-bold text-white shadow-sm ${
-        isFlash
-          ? 'bg-gradient-to-br from-red-600 to-red-700'
-          : 'bg-gradient-to-br from-emerald-500 to-teal-600'
-      } ${className}`}
+      className={`flex items-center justify-center rounded-full bg-[var(--accent)] font-bold text-white shadow-sm transition-colors duration-200 ${className}`}
       style={{
         ...dimension,
         fontSize: Math.round(size * 0.42),

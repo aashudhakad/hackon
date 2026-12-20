@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import { authApi, AuthResponse, UserProfile } from './api';
 
 interface AuthContextType {
@@ -16,7 +17,11 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+const PROTECTED_PREFIXES = ['/checkout', '/orders', '/profile'];
+
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const router = useRouter();
+  const pathname = usePathname();
   const [user, setUser] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -37,6 +42,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsLoading(false);
   }, []);
 
+  // Listen for 401 events dispatched by the API client (avoids full-page reloads)
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      localStorage.removeItem('auth_token');
+      localStorage.removeItem('user');
+      setUser(null);
+
+      const isProtected = PROTECTED_PREFIXES.some(
+        (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+      );
+      if (isProtected) {
+        router.replace(`/login?callbackUrl=${encodeURIComponent(pathname)}`);
+      }
+    };
+
+    window.addEventListener('clickon:unauthorized', handleUnauthorized);
+    return () => window.removeEventListener('clickon:unauthorized', handleUnauthorized);
+  }, [pathname, router]);
+
   const handleAuthResponse = (response: AuthResponse) => {
     localStorage.setItem('auth_token', response.token);
     localStorage.setItem('user', JSON.stringify(response.user));
@@ -53,11 +77,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     handleAuthResponse(response);
   };
 
-  /**
-   * Establishes a session from a JWT (e.g. the Google OAuth callback). Stores
-   * the token, then fetches the full profile (which includes displayName and
-   * profilePicture) so the UI can greet the user and show their avatar.
-   */
   const loginWithToken = async (token: string) => {
     localStorage.setItem('auth_token', token);
     const profile = await authApi.getProfile();
