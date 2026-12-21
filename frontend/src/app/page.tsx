@@ -8,7 +8,7 @@ import { useCart } from '@/lib/cart';
 import { linesFromProducts, smartBundleToBundle } from '@/lib/bundle';
 import { BasketTier, CartLine, CategoryRow, Product, TierName } from '@/lib/types';
 import { IntentBar } from '@/components/IntentBar';
-import { Homepage } from '@/components/homepage/Homepage';
+import { Homepage, clearHomepageCache } from '@/components/homepage/Homepage';
 import { ModeToggle } from '@/components/ModeToggle';
 import { BoltIcon, GridIcon } from '@/components/icons';
 
@@ -118,6 +118,7 @@ export default function HomePage() {
   const [rateLimitCountdown, setRateLimitCountdown] = useState(0);
   const [lastFailedAction, setLastFailedAction] = useState<RetryAction | null>(null);
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
+  const [homepageRefreshKey, setHomepageRefreshKey] = useState(0);
 
   useEffect(() => {
     setRecentSearches(readRecentSearches());
@@ -316,8 +317,15 @@ export default function HomePage() {
 
         router.push('/shop');
       } catch (err) {
-        setLastFailedAction({ kind: 'bundle', id });
-        setError(err instanceof ApiError ? err.message : 'Basket could not be loaded.');
+        if (err instanceof ApiError && err.status === 404) {
+          clearHomepageCache();
+          setHomepageRefreshKey((k) => k + 1);
+          setLastFailedAction(null);
+          setError('Baskets were refreshed. Please tap one again.');
+        } else {
+          setLastFailedAction({ kind: 'bundle', id });
+          setError(err instanceof ApiError ? err.message : 'Basket could not be loaded.');
+        }
       } finally {
         setLoadingKind(null);
       }
@@ -580,6 +588,7 @@ export default function HomePage() {
             onIntent={submitIntent}
             onBundle={handleSmartBundle}
             disabled={isLoading}
+            refreshKey={homepageRefreshKey}
           />
         </section>
       </div>
