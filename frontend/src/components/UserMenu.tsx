@@ -8,7 +8,7 @@ import { Avatar } from './ui/Avatar';
 import { LogOut, Package, User, ShoppingCart, UserPlus, ChevronDown } from 'lucide-react';
 
 export function UserMenu() {
-  const { user, isAuthenticated, logout } = useAuth();
+  const { user, isAuthenticated, isGuest, logout } = useAuth();
   const { count, clearUserCart } = useCart();
   const [isOpen, setIsOpen] = useState(false);
   const router = useRouter();
@@ -105,6 +105,11 @@ export function UserMenu() {
             <span className="hidden max-w-[200px] truncate text-sm font-medium text-slate-700 lg:block">
               {displayName}
             </span>
+            {isGuest && (
+              <span className="hidden rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent)] sm:inline-flex">
+                Guest Demo
+              </span>
+            )}
             <ChevronDown className={`hidden h-4 w-4 text-slate-500 transition-transform sm:block ${isOpen ? 'rotate-180' : ''}`} />
           </button>
         </div>
@@ -116,7 +121,14 @@ export function UserMenu() {
             <div className="flex items-center gap-3">
               <Avatar src={user.profilePicture} name={displayName} size={40} />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-slate-900">{displayName}</p>
+                <div className="flex items-center gap-1.5">
+                  <p className="truncate text-sm font-semibold text-slate-900">{displayName}</p>
+                  {isGuest && (
+                    <span className="shrink-0 rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent)]">
+                      Guest Demo
+                    </span>
+                  )}
+                </div>
                 <p className="truncate text-xs text-slate-600">{user.email}</p>
               </div>
             </div>

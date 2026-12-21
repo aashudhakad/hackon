@@ -11,21 +11,19 @@ export interface Pagination {
 
 /** Default number of best products fetched per category for bundle building. */
 export const DEFAULT_PER_CATEGORY = 24;
+const CATALOG_CACHE_TTL_MS = 60 * 1000;
+const MAX_CATALOG_FALLBACK_DOCS = 500;
 
-/**
- * Catalog repository (Task 9.1).
- *
- * Category-based retrieval is the hot path. Instead of loading the whole
- * catalog into memory (which does not scale past a few thousand rows), it runs
- * an indexed, already-sorted, paginated query per category against the
- * `category_availability_rank` compound index. Sorting by
- * `ratings desc, noOfRatings desc` matches the derived `rank` order, so the
- * "best products first" ordering is served by the index with no in-memory sort.
- */
+let catalogCache: { products: Product[]; expiresAt: number } | null = null;
+
+function escapeRegex(input: string): string {
+  return input.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 export const catalogRepository = {
   /**
-   * Fetches in-stock products for an exact category, ranked best-first, with
-   * pagination. Uses the compound index and `.lean()` for minimal overhead.
+   * Fetches in-stock products for a category (case-insensitive safe fallback
+   * for mixed-case keys like "AA batteries"), ranked best-first.
    */
   async getProductsByCategory(category: string, pg: Pagination = {}): Promise<Product[]> {
     const target = category.trim().toLowerCase();
@@ -34,27 +32,56 @@ export const catalogRepository = {
     const skip = (page - 1) * limit;
 
     if (isMongoConnected()) {
-      const docs = await ProductModel.find({ category: target, availability: 'in-stock' })
+      const projection = {
+        id: 1,
+        name: 1,
+        mainCategory: 1,
+        subCategory: 1,
+        category: 1,
+        image: 1,
+        link: 1,
+        ratings: 1,
+        noOfRatings: 1,
+        discountPrice: 1,
+        actualPrice: 1,
+        availability: 1,
+      };
+      let docs = await ProductModel.find(
+        { category: target, availability: 'in-stock' },
+        projection,
+      )
         .sort({ ratings: -1, noOfRatings: -1 })
         .skip(skip)
         .limit(limit)
         .lean<RawProduct[]>()
         .exec();
+
+      if (docs.length === 0) {
+        docs = await ProductModel.find(
+          {
+            category: { $regex: `^${escapeRegex(target)}$`, $options: 'i' },
+            availability: 'in-stock',
+          },
+          projection,
+        )
+          .sort({ ratings: -1, noOfRatings: -1 })
+          .skip(skip)
+          .limit(limit)
+          .lean<RawProduct[]>()
+          .exec();
+      }
       return docs.map((d) => normalizeProduct(toRaw(d)));
     }
 
-    // In-memory fallback (Mongo offline).
-    return SAMPLE_PRODUCTS.filter((p) => p.category.toLowerCase() === target)
+    // In-memory fallback (Mongo offline): respect in-stock availability.
+    return SAMPLE_PRODUCTS.filter(
+      (p) => p.category.trim().toLowerCase() === target && p.availability === 'in-stock',
+    )
       .sort((a, b) => b.rank - a.rank)
       .slice(skip, skip + limit)
       .map((p) => ({ ...p }));
   },
 
-  /**
-   * Fetches the best products for several categories in parallel, returning a
-   * small Catalog containing only the relevant rows. This keeps the working set
-   * tiny regardless of total collection size (scales to 1M+ products).
-   */
   async getProductsByCategories(
     categories: string[],
     perCategoryLimit = DEFAULT_PER_CATEGORY,
@@ -66,15 +93,49 @@ export const catalogRepository = {
   },
 
   /**
-   * Full catalog read. Retained only for the in-memory fallback and small
-   * datasets; the per-category methods above are preferred in production.
+   * Bounded, short-TTL cached catalog read for legacy endpoints so repeated
+   * requests cannot trigger unbounded full-collection scans.
    */
   async getCatalog(): Promise<Catalog> {
-    if (isMongoConnected()) {
-      const docs = await ProductModel.find().lean<RawProduct[]>().exec();
-      if (docs.length > 0) return { products: docs.map((d) => normalizeProduct(toRaw(d))) };
+    if (catalogCache && catalogCache.expiresAt > Date.now()) {
+      return { products: catalogCache.products.map((p) => ({ ...p })) };
     }
-    return { products: SAMPLE_PRODUCTS.map((p) => ({ ...p })) };
+
+    if (isMongoConnected()) {
+      const docs = await ProductModel.find(
+        { availability: 'in-stock' },
+        {
+          id: 1,
+          name: 1,
+          mainCategory: 1,
+          subCategory: 1,
+          category: 1,
+          image: 1,
+          link: 1,
+          ratings: 1,
+          noOfRatings: 1,
+          discountPrice: 1,
+          actualPrice: 1,
+          availability: 1,
+        },
+      )
+        .sort({ ratings: -1, noOfRatings: -1 })
+        .limit(MAX_CATALOG_FALLBACK_DOCS)
+        .lean<RawProduct[]>()
+        .exec();
+
+      if (docs.length > 0) {
+        const products = docs.map((d) => normalizeProduct(toRaw(d)));
+        catalogCache = { products, expiresAt: Date.now() + CATALOG_CACHE_TTL_MS };
+        return { products: products.map((p) => ({ ...p })) };
+      }
+    }
+
+    const fallback = SAMPLE_PRODUCTS.filter((p) => p.availability === 'in-stock').map((p) => ({
+      ...p,
+    }));
+    catalogCache = { products: fallback, expiresAt: Date.now() + CATALOG_CACHE_TTL_MS };
+    return { products: fallback.map((p) => ({ ...p })) };
   },
 
   async findById(id: string): Promise<Product | null> {

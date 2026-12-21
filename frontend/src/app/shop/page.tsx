@@ -8,6 +8,7 @@ import { Mode, ModeToggle } from '@/components/ModeToggle';
 import { TierBaskets } from '@/components/TierBaskets';
 import { CategoryGrid } from '@/components/CategoryGrid';
 import { CrossSellStrip } from '@/components/CrossSellStrip';
+import { AiStatusNotice } from '@/components/AiStatusNotice';
 import { BoltIcon } from '@/components/icons';
 import { formatPrice } from '@/lib/format';
 import { TierName } from '@/lib/types';
@@ -26,6 +27,7 @@ export default function ShopPage() {
     setFlashTier,
     crossSell,
     unfulfilled,
+    aiMeta,
     count,
     total,
     currency,
@@ -38,6 +40,7 @@ export default function ShopPage() {
     setTiers,
     setCrossSell,
     setUnfulfilled,
+    setAiMeta,
   } = useCart();
 
   const [loadingMsg, setLoadingMsg] = useState<string | null>(null);
@@ -63,6 +66,7 @@ export default function ShopPage() {
             setTiers(r.tiers);
             if (Array.isArray(r.crossSell)) setCrossSell(r.crossSell);
             if (Array.isArray(r.unfulfilledComponents)) setUnfulfilled(r.unfulfilledComponents);
+            if (r.aiMeta) setAiMeta(r.aiMeta);
           } catch (err) {
             setError(err instanceof ApiError ? err.message : 'Could not build baskets.');
             setLoadingMsg(null);
@@ -78,6 +82,7 @@ export default function ShopPage() {
           setRows(r.rows);
           if (Array.isArray(r.crossSell)) setCrossSell(r.crossSell);
           if (Array.isArray(r.unfulfilledComponents)) setUnfulfilled(r.unfulfilledComponents);
+          if (r.aiMeta) setAiMeta(r.aiMeta);
         } catch (err) {
           setError(err instanceof ApiError ? err.message : 'Could not load categories.');
           setLoadingMsg(null);
@@ -88,7 +93,7 @@ export default function ShopPage() {
       }
       setMode(next);
     },
-    [mode, tiers, rows, categories, setMode, setTiers, setRows, setCrossSell, setUnfulfilled],
+    [mode, tiers, rows, categories, setMode, setTiers, setRows, setCrossSell, setUnfulfilled, setAiMeta],
   );
 
   const handleSelectTier = useCallback(
@@ -142,6 +147,10 @@ export default function ShopPage() {
           </button>
           <ModeToggle mode={mode} onChange={switchModeShopping} />
         </div>
+
+        {aiMeta?.fallbackUsed && (
+          <AiStatusNotice aiMeta={aiMeta} onDismiss={() => setAiMeta(null)} />
+        )}
 
         {unfulfilled.length > 0 && (
           <p className="break-words rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800 sm:text-sm">

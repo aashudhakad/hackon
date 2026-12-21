@@ -15,12 +15,30 @@ interface LoginFormProps {
 
 export function LoginForm({ onSuccess, onSwitchToSignup, callbackUrl }: LoginFormProps) {
   const router = useRouter();
-  const { login } = useAuth();
+  const { login, loginAsGuest } = useAuth();
   const safeCallbackUrl = sanitizeCallbackUrl(callbackUrl);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [isGuestLoading, setIsGuestLoading] = useState(false);
+
+  const handleGuestLogin = async () => {
+    setError('');
+    setIsGuestLoading(true);
+    try {
+      await loginAsGuest();
+      if (onSuccess) {
+        onSuccess();
+      } else {
+        router.replace(safeCallbackUrl);
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not start guest session.');
+    } finally {
+      setIsGuestLoading(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -104,6 +122,20 @@ export function LoginForm({ onSuccess, onSwitchToSignup, callbackUrl }: LoginFor
       </div>
 
       <GoogleLoginButton callbackUrl={safeCallbackUrl} />
+
+      <div className="mt-3">
+        <button
+          type="button"
+          onClick={handleGuestLogin}
+          disabled={isLoading || isGuestLoading}
+          className="h-11 w-full rounded-xl border border-slate-300 bg-slate-50 px-4 text-sm font-semibold text-slate-800 transition hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {isGuestLoading ? 'Starting demo...' : 'Continue as Guest (Instant Demo)'}
+        </button>
+        <p className="mt-1.5 text-center text-[11px] text-slate-500">
+          Try checkout and order tracking right away. No account needed; demo orders clear after 24 hours.
+        </p>
+      </div>
 
       {onSwitchToSignup && (
         <p className="mt-5 text-center text-sm text-slate-600">

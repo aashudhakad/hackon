@@ -1,5 +1,6 @@
 import { orderRepository } from '../repositories/orderRepository';
 import { HomepageContext, Season, TimeBucket, WeatherInfo } from '../types/homepage';
+import { KNOWN_CATEGORY_SET } from './categories';
 
 /**
  * Deterministic, analytics-style signals for the homepage:
@@ -60,16 +61,19 @@ export function humanizeCategory(category: string): string {
 }
 
 /**
- * Top categories by frequency across recent orders. Returns lowercased category
- * keys (matching the stored `category` field), most frequent first.
+ * Top categories by frequency across recent non-demo orders (prioritizing the
+ * authenticated user's own orders when provided). Strictly filtered against
+ * KNOWN_CATEGORY_SET to prevent second-order prompt injection.
  */
-export async function topOrderedCategories(limit = 10): Promise<string[]> {
-  const orders = await orderRepository.recent(40);
+export async function topOrderedCategories(limit = 10, userId?: string): Promise<string[]> {
+  const orders = await orderRepository.recent(40, userId);
   const counts = new Map<string, number>();
   for (const order of orders) {
     for (const item of order.items) {
       const cat = (item.category || item.component || '').trim().toLowerCase();
-      if (cat) counts.set(cat, (counts.get(cat) ?? 0) + 1);
+      if (cat && KNOWN_CATEGORY_SET.has(cat)) {
+        counts.set(cat, (counts.get(cat) ?? 0) + 1);
+      }
     }
   }
   return [...counts.entries()]

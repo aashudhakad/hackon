@@ -28,7 +28,17 @@ function AuthCallbackInner() {
     if (ran.current) return;
     ran.current = true;
 
-    const token = searchParams.get('token');
+    const hash = typeof window !== 'undefined' ? window.location.hash : '';
+    let token: string | null = null;
+    if (hash && hash.length > 1) {
+      const hashParams = new URLSearchParams(hash.slice(1));
+      token = hashParams.get('token');
+      // Clear token from the URL bar immediately so it never lingers in history.
+      window.history.replaceState(null, '', '/auth/callback');
+    }
+    if (!token) {
+      token = searchParams.get('token');
+    }
     const errorParam = searchParams.get('error');
 
     const fail = (msg: string) => {

@@ -32,10 +32,22 @@ try {
   });
 }
 
-/** Builds a unique, timestamped filename preserving the original extension. */
-function uniqueName(originalName?: string): string {
-  const ext = path.extname(originalName ?? '').toLowerCase() || '.img';
+const SAFE_IMAGE_EXTENSIONS = new Set(['.jpg', '.png', '.webp', '.heic', '.heif', '.avif']);
+
+/**
+ * Builds a unique, timestamped filename using a verified extension only
+ * (never trusts attacker-supplied original filenames).
+ */
+function uniqueName(verifiedExt?: string): string {
+  const ext = verifiedExt && SAFE_IMAGE_EXTENSIONS.has(verifiedExt) ? verifiedExt : '.bin';
   return `${Date.now()}-${randomUUID()}${ext}`;
+}
+
+/** Writes a verified buffer to TEMP_DIR and returns its full path. */
+async function writeBuffer(buffer: Buffer, verifiedExt: string): Promise<string> {
+  const filePath = path.join(TEMP_DIR, uniqueName(verifiedExt));
+  await fsp.writeFile(filePath, buffer, { mode: 0o600 });
+  return filePath;
 }
 
 /** Deletes a temp file, tolerating already-removed files. Never throws. */
@@ -125,6 +137,7 @@ export const tempImageStore = {
   dir: TEMP_DIR,
   ttlMs: TTL_MS,
   uniqueName,
+  writeBuffer,
   remove,
   sweep,
   startCleanup,

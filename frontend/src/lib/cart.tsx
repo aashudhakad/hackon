@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext, useState, useEffect, useRef, ReactNode, useCallback } from 'react';
-import { CartLine, Product, CategoryRow, BasketTier, TierName } from './types';
+import { AiMeta, CartLine, Product, CategoryRow, BasketTier, TierName } from './types';
 import { useAuth } from './auth';
 import {
   addLine,
@@ -40,6 +40,7 @@ interface CartContextType {
   flashTier: TierName;
   crossSell: Product[];
   unfulfilled: string[];
+  aiMeta: AiMeta | null;
 
   total: number;
   count: number;
@@ -63,6 +64,7 @@ interface CartContextType {
   setFlashTier: (tier: TierName) => void;
   setCrossSell: (products: Product[]) => void;
   setUnfulfilled: (unfulfilled: string[]) => void;
+  setAiMeta: (aiMeta: AiMeta | null) => void;
 
   resetCart: () => void;
   saveCartState: () => void;
@@ -112,6 +114,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [flashTier, setFlashTier] = useState<TierName>('Balanced');
   const [crossSell, setCrossSell] = useState<Product[]>([]);
   const [unfulfilled, setUnfulfilled] = useState<string[]>([]);
+  const [aiMeta, setAiMeta] = useState<AiMeta | null>(null);
 
   // localStorage key the cart is currently bound to.
   const [storageKey, setStorageKey] = useState<string>(GUEST_KEY);
@@ -133,6 +136,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setFlashTier(s?.flashTier ?? 'Balanced');
     setCrossSell(s?.crossSell ?? []);
     setUnfulfilled(s?.unfulfilled ?? []);
+    setAiMeta(null);
   }, []);
 
   /** Merges the guest cart into the user's stored cart, writes it, clears guest. */
@@ -278,6 +282,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         flashTier,
         crossSell,
         unfulfilled,
+        aiMeta,
         total,
         count,
         currency,
@@ -297,6 +302,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         setFlashTier,
         setCrossSell,
         setUnfulfilled,
+        setAiMeta,
         resetCart,
         saveCartState,
         restoreCartState,

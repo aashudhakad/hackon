@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { env } from '../config/env';
 import { asyncHandler } from '../middlewares/asyncHandler';
 import { validateBody } from '../middlewares/validate';
 import { imageUpload, audioUpload, imageIntentUpload } from '../middlewares/upload';
@@ -23,15 +24,34 @@ import {
   getPersonalized,
   getTrending,
 } from '../controllers/homepageController';
-import { signup, login, getProfile, googleCallback } from '../controllers/authController';
+import {
+  signup,
+  login,
+  guestLogin,
+  getProfile,
+  googleCallback,
+} from '../controllers/authController';
 import { signupSchema, loginSchema } from '../controllers/authSchemas';
-import { authenticate } from '../middlewares/auth';
-import { signupRateLimit, loginRateLimit } from '../middlewares/rateLimit';
+import { authenticate, optionalAuthenticate } from '../middlewares/auth';
+import {
+  aiDailyIpRateLimit,
+  aiMinuteRateLimit,
+  checkoutRateLimit,
+  guestAuthRateLimit,
+  homepageRateLimit,
+  loginRateLimit,
+  oauthRateLimit,
+  ordersRateLimit,
+  signupRateLimit,
+} from '../middlewares/rateLimit';
 import passport from '../config/passport';
 import { getUserOrders, getOrderById } from '../controllers/ordersController';
 
 /** Mounts all API routes under /api. */
 export const apiRouter = Router();
+
+const oauthFailureRedirect = `${env.frontendUrl.replace(/\/+$/, '')}/login?error=oauth_failed`;
+const aiGuards = [optionalAuthenticate, aiMinuteRateLimit, aiDailyIpRateLimit];
 
 // Authentication routes
 apiRouter.post(
@@ -46,49 +66,51 @@ apiRouter.post(
   validateBody(loginSchema),
   asyncHandler(login),
 );
+apiRouter.post('/auth/guest', guestAuthRateLimit, asyncHandler(guestLogin));
 apiRouter.get('/auth/me', authenticate, asyncHandler(getProfile));
 
 // Google OAuth routes
 apiRouter.get(
   '/auth/google',
+  oauthRateLimit,
   passport.authenticate('google', { scope: ['profile', 'email'], session: false }),
 );
 apiRouter.get(
   '/auth/google/callback',
-  passport.authenticate('google', { session: false, failureRedirect: '/login' }),
+  oauthRateLimit,
+  passport.authenticate('google', { session: false, failureRedirect: oauthFailureRedirect }),
   googleCallback,
 );
 
 // Intent understanding + bundle generation
-apiRouter.post('/intent', validateBody(intentSchema), asyncHandler(parseIntent));
-apiRouter.post('/bundle', validateBody(bundleSchema), asyncHandler(generateBundle));
+apiRouter.post('/intent', ...aiGuards, validateBody(intentSchema), asyncHandler(parseIntent));
+apiRouter.post('/bundle', ...aiGuards, validateBody(bundleSchema), asyncHandler(generateBundle));
 
 // Gemini-powered shopping modes (text intent, any language)
-apiRouter.post('/quick', validateBody(modeSchema), asyncHandler(quickMode));
-apiRouter.post('/flash', validateBody(modeSchema), asyncHandler(flashMode));
+apiRouter.post('/quick', ...aiGuards, validateBody(modeSchema), asyncHandler(quickMode));
+apiRouter.post('/flash', ...aiGuards, validateBody(modeSchema), asyncHandler(flashMode));
 // Smart relevance-ranked shopping (categories + relevance/ranking in one flow)
-apiRouter.post('/shop', validateBody(modeSchema), asyncHandler(smartShop));
+apiRouter.post('/shop', ...aiGuards, validateBody(modeSchema), asyncHandler(smartShop));
 
 // Multi-modal inputs
-apiRouter.post('/vision', imageUpload.single('image'), asyncHandler(processVision));
-// Image -> shopping intent (Gemini Vision); shares the text/voice downstream pipeline.
-apiRouter.post('/image-intent', imageIntentUpload.single('image'), asyncHandler(processImageIntent));
-apiRouter.post('/audio-intent', audioUpload.single('audio'), asyncHandler(processAudioIntent));
+apiRouter.post('/vision', ...aiGuards, imageUpload.single('image'), asyncHandler(processVision));
+apiRouter.post('/image-intent', ...aiGuards, imageIntentUpload.single('image'), asyncHandler(processImageIntent));
+apiRouter.post('/audio-intent', ...aiGuards, audioUpload.single('audio'), asyncHandler(processAudioIntent));
 
 // Smart bundles
 apiRouter.get('/smart-bundles', asyncHandler(listSmartBundles));
 apiRouter.get('/smart-bundles/:id', asyncHandler(getSmartBundle));
 
 // Homepage module (Personalized / Trending / Smart Bundles)
-apiRouter.get('/homepage/personalized', asyncHandler(getPersonalized));
+apiRouter.get('/homepage/personalized', optionalAuthenticate, homepageRateLimit, asyncHandler(getPersonalized));
 apiRouter.get('/homepage/trending', asyncHandler(getTrending));
 apiRouter.get('/homepage/smart-bundles', asyncHandler(getHomepageSmartBundles));
-apiRouter.get('/homepage/full', asyncHandler(getHomepageFull));
+apiRouter.get('/homepage/full', optionalAuthenticate, homepageRateLimit, asyncHandler(getHomepageFull));
 
 // Cross-sell + checkout
-apiRouter.post('/cross-sell', validateBody(crossSellSchema), asyncHandler(getCrossSell));
-apiRouter.post('/checkout', authenticate, validateBody(checkoutSchema), asyncHandler(checkout));
+apiRouter.post('/cross-sell', ...aiGuards, validateBody(crossSellSchema), asyncHandler(getCrossSell));
+apiRouter.post('/checkout', authenticate, checkoutRateLimit, validateBody(checkoutSchema), asyncHandler(checkout));
 
 // Orders (protected routes)
-apiRouter.get('/orders', authenticate, asyncHandler(getUserOrders));
-apiRouter.get('/orders/:id', authenticate, asyncHandler(getOrderById));
+apiRouter.get('/orders', authenticate, ordersRateLimit, asyncHandler(getUserOrders));
+apiRouter.get('/orders/:id', authenticate, ordersRateLimit, asyncHandler(getOrderById));

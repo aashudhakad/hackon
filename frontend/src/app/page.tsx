@@ -75,6 +75,7 @@ export default function HomePage() {
     setFlashTier,
     setCrossSell,
     setUnfulfilled,
+    setAiMeta,
   } = useCart();
 
   const [intentText, setIntentText] = useState('');
@@ -82,9 +83,20 @@ export default function HomePage() {
   const [loadingStage, setLoadingStage] = useState(0);
   const [isSlowRequest, setIsSlowRequest] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
+  const [rateLimitCountdown, setRateLimitCountdown] = useState(0);
   const [lastFailedAction, setLastFailedAction] = useState<RetryAction | null>(null);
 
   const isLoading = loadingKind !== null;
+
+  // Live countdown when rate-limited so "Try again" stays disabled until ready.
+  useEffect(() => {
+    if (rateLimitCountdown <= 0) return;
+    const id = window.setInterval(() => {
+      setRateLimitCountdown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [rateLimitCountdown]);
 
   // Cycle through loading stages and reveal cold-start note after 6 seconds.
   useEffect(() => {
@@ -119,6 +131,8 @@ export default function HomePage() {
       if (!trimmed) return;
 
       setError(null);
+      setErrorCode(null);
+      setRateLimitCountdown(0);
       setLastFailedAction(null);
       setLoadingKind('intent');
       try {
@@ -129,23 +143,34 @@ export default function HomePage() {
         setTiers(r.tiers);
         setCrossSell(r.crossSell);
         setUnfulfilled(r.unfulfilledComponents);
+        setAiMeta(r.aiMeta ?? null);
         setFlashTier('Balanced');
         setCart(seedCartFromShopResult(mode, r.rows, r.tiers));
 
         router.push('/shop');
       } catch (err) {
         setLastFailedAction({ kind: 'intent', text: trimmed });
-        setError(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
+        if (err instanceof ApiError) {
+          setErrorCode(err.code);
+          if (err.code === 'RATE_LIMITED' || err.status === 429) {
+            setRateLimitCountdown(Math.max(1, err.retryAfterSeconds ?? 60));
+          }
+          setError(err.message);
+        } else {
+          setError('Something went wrong. Please try again.');
+        }
       } finally {
         setLoadingKind(null);
       }
     },
-    [mode, router, setSubmittedIntent, setCategories, setRows, setTiers, setCrossSell, setUnfulfilled, setFlashTier, setCart],
+    [mode, router, setSubmittedIntent, setCategories, setRows, setTiers, setCrossSell, setUnfulfilled, setAiMeta, setFlashTier, setCart],
   );
 
   const handleVisionFile = useCallback(
     async (file: File) => {
       setError(null);
+      setErrorCode(null);
+      setRateLimitCountdown(0);
       setLastFailedAction(null);
 
       // Client-side guard: reject > 5 MB before uploading.
@@ -157,7 +182,7 @@ export default function HomePage() {
 
       setLoadingKind('vision');
       try {
-        const { intent, categories } = await api.imageIntent(file);
+        const { intent, categories, aiMeta: visionMeta } = await api.imageIntent(file);
         const r = await api.shop({ intent, categories });
 
         setSubmittedIntent(intent);
@@ -166,6 +191,7 @@ export default function HomePage() {
         setUnfulfilled(r.unfulfilledComponents);
         setRows(r.rows);
         setTiers(r.tiers);
+        setAiMeta(r.aiMeta?.fallbackUsed ? r.aiMeta : (visionMeta ?? null));
         setFlashTier('Balanced');
         setCart(seedCartFromShopResult(mode, r.rows, r.tiers));
 
@@ -173,7 +199,11 @@ export default function HomePage() {
       } catch (err) {
         setLastFailedAction({ kind: 'vision', file });
         if (err instanceof ApiError) {
-          if (err.code === 'NO_INTENT' || err.status === 422) {
+          setErrorCode(err.code);
+          if (err.code === 'RATE_LIMITED' || err.status === 429) {
+            setRateLimitCountdown(Math.max(1, err.retryAfterSeconds ?? 60));
+            setError(err.message);
+          } else if (err.code === 'NO_INTENT' || err.status === 422) {
             setError('Picture not clear. Please try again with a clearer image.');
           } else if (err.code === 'FILE_TOO_LARGE') {
             setLastFailedAction(null);
@@ -193,7 +223,7 @@ export default function HomePage() {
         setLoadingKind(null);
       }
     },
-    [mode, router, setSubmittedIntent, setCategories, setCrossSell, setUnfulfilled, setRows, setTiers, setFlashTier, setCart],
+    [mode, router, setSubmittedIntent, setCategories, setCrossSell, setUnfulfilled, setRows, setTiers, setAiMeta, setFlashTier, setCart],
   );
 
   const handleSmartBundle = useCallback(
@@ -218,6 +248,7 @@ export default function HomePage() {
         setFlashTier('Balanced');
         setCrossSell(cross);
         setUnfulfilled([]);
+        setAiMeta(null);
         setCart(seedCartFromShopResult(mode, b.rows, b.tiers));
 
         router.push('/shop');
@@ -228,7 +259,7 @@ export default function HomePage() {
         setLoadingKind(null);
       }
     },
-    [mode, router, setSubmittedIntent, setCategories, setRows, setTiers, setFlashTier, setCrossSell, setUnfulfilled, setCart],
+    [mode, router, setSubmittedIntent, setCategories, setRows, setTiers, setFlashTier, setCrossSell, setUnfulfilled, setAiMeta, setCart],
   );
 
   const handleRetry = useCallback(() => {
@@ -262,22 +293,31 @@ export default function HomePage() {
             role="alert"
             className="mt-3 flex flex-col gap-2 rounded-2xl border border-red-200 bg-red-50 px-3 py-3 text-sm text-red-700 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:px-4"
           >
-            <span className="min-w-0 break-words">{error}</span>
+            <span className="min-w-0 break-words">
+              {errorCode === 'RATE_LIMITED' && rateLimitCountdown > 0
+                ? `You're searching fast! Please wait ${rateLimitCountdown}s before trying again (limit: 5 searches per minute).`
+                : error}
+            </span>
             <div className="flex shrink-0 items-center gap-3 self-end sm:self-auto">
               {lastFailedAction && (
                 <button
                   type="button"
+                  disabled={errorCode === 'RATE_LIMITED' && rateLimitCountdown > 0}
                   onClick={handleRetry}
-                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl bg-red-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-red-700"
+                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl bg-red-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  Try again
+                  {errorCode === 'RATE_LIMITED' && rateLimitCountdown > 0
+                    ? `Wait ${rateLimitCountdown}s`
+                    : 'Try again'}
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => {
                   setError(null);
+                  setErrorCode(null);
+                  setRateLimitCountdown(0);
                   setLastFailedAction(null);
                 }}
                 className="whitespace-nowrap text-xs font-medium underline hover:text-red-900 sm:text-sm"

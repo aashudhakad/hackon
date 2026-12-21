@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcrypt';
 import { userRepository } from '../repositories/userRepository';
@@ -6,9 +7,16 @@ import { env } from '../config/env';
 import { IUser } from '../models/User';
 import { logger } from '../config/logger';
 
+// Valid 60-character bcrypt hash used to equalize login latency for unknown/OAuth-only emails.
+const DUMMY_BCRYPT_HASH = '$2b$10$CwTycUXWue0Thq9StjUM0uJ8uV9xR8hC/7mN2K9fX5n2h8N0h0Q5S';
+const GUEST_TOKEN_EXPIRY = '2h';
+
 export interface JWTPayload {
   userId: string;
   email: string;
+  name?: string;
+  role?: string;
+  isDemo?: boolean;
   iat: number;
   exp: number;
 }
@@ -22,6 +30,8 @@ export interface AuthResponse {
     displayName?: string;
     profilePicture?: string;
     authProvider: string;
+    isGuest?: boolean;
+    isDemo?: boolean;
     createdAt: Date;
   };
 }
@@ -31,20 +41,25 @@ class AuthService {
    * Register a new user and return JWT token.
    */
   async signup(email: string, password: string, username: string): Promise<AuthResponse> {
-    // Check if user already exists
     const exists = await userRepository.emailExists(email);
     if (exists) {
-      logger.warn(`Signup attempt with existing email: ${email}`);
+      logger.warn('signup_email_exists', { event: 'auth_signup' });
       throw new AppError('Email is already registered.', 409, 'EMAIL_EXISTS');
     }
 
-    // Create user (password hashing is handled by the User model pre-save hook)
-    const user = await userRepository.createUser(email, password, username);
+    let user: IUser;
+    try {
+      user = await userRepository.createUser(email, password, username);
+    } catch (err) {
+      const code = (err as { code?: number })?.code;
+      if (code === 11000) {
+        throw new AppError('Email or username is already registered.', 409, 'EMAIL_EXISTS');
+      }
+      throw err;
+    }
 
-    // Generate JWT token
     const token = this.generateToken(user);
-
-    logger.info(`User registered successfully: ${user.email}`);
+    logger.info('signup_ok', { event: 'auth_signup', userId: user._id.toString() });
 
     return {
       token,
@@ -64,27 +79,22 @@ class AuthService {
    * Authenticate user and return JWT token.
    */
   async login(email: string, password: string): Promise<AuthResponse> {
-    // Find user with password field
     const user = await userRepository.findByEmailWithPassword(email);
 
-    // Perform dummy hash comparison if user not found (timing attack prevention)
-    if (!user) {
-      await bcrypt.compare(password, '$2b$10$dummyhashtopreventtimingattacks');
-      logger.warn(`Login attempt with non-existent email: ${email}`);
+    if (!user || !user.password) {
+      await bcrypt.compare(password, DUMMY_BCRYPT_HASH);
+      logger.warn('login_invalid_credentials', { event: 'auth_login' });
       throw new AppError('Invalid credentials.', 401, 'INVALID_CREDENTIALS');
     }
 
-    // Compare password using constant-time comparison
     const isPasswordValid = await user.comparePassword(password);
     if (!isPasswordValid) {
-      logger.warn(`Failed login attempt for user: ${email}`);
+      logger.warn('login_invalid_password', { event: 'auth_login' });
       throw new AppError('Invalid credentials.', 401, 'INVALID_CREDENTIALS');
     }
 
-    // Generate JWT token
     const token = this.generateToken(user);
-
-    logger.info(`User logged in successfully: ${user.email}`);
+    logger.info('login_ok', { event: 'auth_login', userId: user._id.toString() });
 
     return {
       token,
@@ -96,6 +106,37 @@ class AuthService {
         profilePicture: user.profilePicture,
         authProvider: user.authProvider,
         createdAt: user.createdAt,
+      },
+    };
+  }
+
+  /**
+   * Issue a stateless ephemeral guest demo session (no DB user record).
+   */
+  createGuestSession(): AuthResponse {
+    const userId = `guest:${randomUUID()}`;
+    const email = 'guest@demo.clickon.local';
+    const displayName = 'Guest Shopper';
+
+    const token = jwt.sign(
+      { userId, email, name: displayName, role: 'guest', isDemo: true },
+      env.jwt.secret,
+      { expiresIn: GUEST_TOKEN_EXPIRY, algorithm: 'HS256' },
+    );
+
+    logger.info('guest_session_created', { event: 'auth_guest', userId });
+
+    return {
+      token,
+      user: {
+        id: userId,
+        email,
+        username: 'guest_shopper',
+        displayName,
+        authProvider: 'guest',
+        isGuest: true,
+        isDemo: true,
+        createdAt: new Date(),
       },
     };
   }
@@ -105,8 +146,7 @@ class AuthService {
    */
   async googleAuth(user: IUser): Promise<AuthResponse> {
     const token = this.generateToken(user);
-    
-    logger.info(`Google user authenticated: ${user.email}`);
+    logger.info('google_login_ok', { event: 'auth_google', userId: user._id.toString() });
 
     return {
       token,
@@ -123,7 +163,7 @@ class AuthService {
   }
 
   /**
-   * Generate a JWT token for a user.
+   * Generate a JWT token for a user using env.jwt.expiresIn.
    */
   generateToken(user: IUser): string {
     const payload = {
@@ -131,9 +171,8 @@ class AuthService {
       email: user.email,
     };
 
-    // Use direct string for expiresIn to avoid type issues
     return jwt.sign(payload, env.jwt.secret, {
-      expiresIn: '7d',
+      expiresIn: env.jwt.expiresIn as jwt.SignOptions['expiresIn'],
       algorithm: 'HS256',
     });
   }

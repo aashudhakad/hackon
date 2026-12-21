@@ -16,7 +16,7 @@ interface SignupFormProps {
 
 export function SignupForm({ onSuccess, onSwitchToLogin, callbackUrl }: SignupFormProps) {
   const router = useRouter();
-  const { signup } = useAuth();
+  const { signup, loginAsGuest } = useAuth();
   const safeCallbackUrl = sanitizeCallbackUrl(callbackUrl);
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
@@ -24,7 +24,25 @@ export function SignupForm({ onSuccess, onSwitchToLogin, callbackUrl }: SignupFo
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [isGuestLoading, setIsGuestLoading] = useState(false);
   const [showPasswordRequirements, setShowPasswordRequirements] = useState(false);
+
+  const handleGuestLogin = async () => {
+    setError('');
+    setIsGuestLoading(true);
+    try {
+      await loginAsGuest();
+      if (onSuccess) {
+        onSuccess();
+      } else {
+        router.replace(safeCallbackUrl);
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not start guest session.');
+    } finally {
+      setIsGuestLoading(false);
+    }
+  };
 
   const passwordRequirements = [
     { label: 'At least 8 characters', test: (p: string) => p.length >= 8 },
@@ -196,6 +214,20 @@ export function SignupForm({ onSuccess, onSwitchToLogin, callbackUrl }: SignupFo
       </div>
 
       <GoogleLoginButton callbackUrl={safeCallbackUrl} />
+
+      <div className="mt-3">
+        <button
+          type="button"
+          onClick={handleGuestLogin}
+          disabled={isLoading || isGuestLoading}
+          className="h-11 w-full rounded-xl border border-slate-300 bg-slate-50 px-4 text-sm font-semibold text-slate-800 transition hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {isGuestLoading ? 'Starting demo...' : 'Continue as Guest (Instant Demo)'}
+        </button>
+        <p className="mt-1.5 text-center text-[11px] text-slate-500">
+          Try checkout and order tracking right away. No account needed; demo orders clear after 24 hours.
+        </p>
+      </div>
 
       {onSwitchToLogin && (
         <p className="mt-5 text-center text-sm text-slate-600">

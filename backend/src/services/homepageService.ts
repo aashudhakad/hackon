@@ -2,7 +2,7 @@ import { homepageCache, locationBucket } from '../repositories/homepageCache';
 import { smartBundleRepository } from '../repositories/smartBundleRepository';
 import { getWeather } from './weatherService';
 import { buildContext, topOrderedCategories } from './homepageSignals';
-import { generatePersonalizedIntents } from './personalizedIntents';
+import { generatePersonalizedIntentsWithMeta } from './personalizedIntents';
 import { getTrendingIntents } from './trendingService';
 import {
   HomepageContext,
@@ -56,10 +56,11 @@ export const homepageService = {
     const cached = await homepageCache.get<Omit<PersonalizedResponse, 'cached'>>(key);
     if (cached) return { ...cached, cached: true };
 
-    const topCategories = await topOrderedCategories();
-    const intents = await generatePersonalizedIntents(context, topCategories);
-    const payload = { intents, context };
-    await homepageCache.set(key, payload, TTL.personalized);
+    const topCategories = await topOrderedCategories(10, req.userId);
+    const { intents, aiMeta } = await generatePersonalizedIntentsWithMeta(context, topCategories);
+    const payload = { intents, context, aiMeta };
+    const ttl = aiMeta.fallbackUsed ? 60 : TTL.personalized;
+    await homepageCache.set(key, payload, ttl);
     return { ...payload, cached: false };
   },
 

@@ -1,44 +1,46 @@
-import { Request, Response } from 'express';
+import { Response } from 'express';
+import { AuthenticatedRequest } from '../middlewares/auth';
 import { homepageService, HomepageRequest } from '../services/homepageService';
 
-/**
- * Homepage module controllers.
- *
- * GET /api/homepage/personalized  — AI-predicted intents (time/weather/behavior)
- * GET /api/homepage/trending      — analytics-driven local trending intents
- * GET /api/homepage/smart-bundles — prebuilt quick bundles (reuses bundle repo)
- * GET /api/homepage/full          — all three sections in one response
- *
- * All inputs are optional query params; the homepage always renders something
- * (deterministic fallbacks) even with no location, no orders, or no AI.
- */
-function parseReq(req: Request): HomepageRequest {
+const PINCODE_RE = /^\d{6}$/;
+
+function parseBoundedNum(raw: unknown, min: number, max: number): number | undefined {
+  if (raw === undefined || raw === null || raw === '') return undefined;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < min || n > max) return undefined;
+  return n;
+}
+
+function parseReq(req: AuthenticatedRequest): HomepageRequest {
   const q = req.query;
-  const num = (v: unknown) => {
-    const n = Number(v);
-    return Number.isFinite(n) ? n : undefined;
-  };
+  const rawPincode = typeof q.pincode === 'string' ? q.pincode.trim() : undefined;
+  const pincode = rawPincode && PINCODE_RE.test(rawPincode) ? rawPincode : undefined;
+
+  // Never trust an unauthenticated query userId; use verified JWT userId only.
+  const userId =
+    req.user?.userId && !req.user.isGuest && !req.user.isDemo ? req.user.userId : undefined;
+
   return {
-    userId: typeof q.userId === 'string' ? q.userId : undefined,
-    pincode: typeof q.pincode === 'string' ? q.pincode : undefined,
-    lat: num(q.lat),
-    lon: num(q.lon),
-    tzOffsetMinutes: num(q.tz),
+    userId,
+    pincode,
+    lat: parseBoundedNum(q.lat, -90, 90),
+    lon: parseBoundedNum(q.lon, -180, 180),
+    tzOffsetMinutes: parseBoundedNum(q.tz, -840, 840),
   };
 }
 
-export async function getPersonalized(req: Request, res: Response): Promise<void> {
+export async function getPersonalized(req: AuthenticatedRequest, res: Response): Promise<void> {
   res.json(await homepageService.personalized(parseReq(req)));
 }
 
-export async function getTrending(req: Request, res: Response): Promise<void> {
+export async function getTrending(req: AuthenticatedRequest, res: Response): Promise<void> {
   res.json(await homepageService.trending(parseReq(req)));
 }
 
-export async function getHomepageSmartBundles(_req: Request, res: Response): Promise<void> {
+export async function getHomepageSmartBundles(_req: AuthenticatedRequest, res: Response): Promise<void> {
   res.json(await homepageService.smartBundles());
 }
 
-export async function getHomepageFull(req: Request, res: Response): Promise<void> {
+export async function getHomepageFull(req: AuthenticatedRequest, res: Response): Promise<void> {
   res.json(await homepageService.full(parseReq(req)));
 }

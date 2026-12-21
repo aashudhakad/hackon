@@ -116,6 +116,14 @@ export function Homepage({ onIntent, onBundle, disabled }: HomepageProps) {
 
   const { personalized, trending, smartBundles } = data;
   const ctx = personalized.context;
+  const greeting = TIME_GREETING[ctx.timeBucket] ?? 'Today';
+  const weatherLabel =
+    ctx.weather.bucket !== 'unknown' &&
+    ctx.weather.condition &&
+    ctx.weather.condition.trim().toLowerCase() !== 'unknown'
+      ? ctx.weather.condition.trim()
+      : null;
+  const personalizedSubtitle = weatherLabel ? `${greeting} · ${weatherLabel}` : greeting;
   const handleIntent = (i: HomepageIntent) => onIntent(i.query);
 
   return (
@@ -125,7 +133,7 @@ export function Homepage({ onIntent, onBundle, disabled }: HomepageProps) {
         <section>
           <SectionHeader
             title="Picked for right now"
-            subtitle={`${TIME_GREETING[ctx.timeBucket] ?? 'Today'} · ${ctx.weather.condition}`}
+            subtitle={personalizedSubtitle}
             icon={<Sparkles className="h-4 w-4 text-[var(--accent)]" strokeWidth={1.75} />}
           />
           <div className="-mx-3 flex snap-x snap-mandatory items-stretch gap-3 overflow-x-auto px-3 pb-2 sm:mx-0 sm:px-0">

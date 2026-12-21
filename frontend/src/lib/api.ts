@@ -1,4 +1,15 @@
-import { BasketTier, Bundle, CategoryRow, HomepageFull, Order, Product, SmartBundle, StructuredIntent, TierName } from './types';
+import {
+  AiMeta,
+  BasketTier,
+  Bundle,
+  CategoryRow,
+  HomepageFull,
+  Order,
+  Product,
+  SmartBundle,
+  StructuredIntent,
+  TierName,
+} from './types';
 
 /**
  * Thin API client. All calls go through Next's `/api/*` rewrite, which proxies
@@ -9,14 +20,72 @@ export class ApiError extends Error {
   code: string;
   rawText?: string;
   status: number;
+  retryAfterSeconds?: number;
 
-  constructor(message: string, code: string, status: number, rawText?: string) {
+  constructor(
+    message: string,
+    code: string,
+    status: number,
+    rawText?: string,
+    retryAfterSeconds?: number,
+  ) {
     super(message);
     this.name = 'ApiError';
     this.code = code;
     this.status = status;
     this.rawText = rawText;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
+}
+
+function parseRetryAfter(
+  res: Response,
+  err?: { retryAfterSeconds?: number },
+): number | undefined {
+  if (typeof err?.retryAfterSeconds === 'number' && Number.isFinite(err.retryAfterSeconds) && err.retryAfterSeconds > 0) {
+    return Math.ceil(err.retryAfterSeconds);
+  }
+  const header = res.headers.get('retry-after');
+  if (header) {
+    const n = Number(header.trim());
+    if (Number.isFinite(n) && n > 0) return Math.ceil(n);
+  }
+  return undefined;
+}
+
+const AI_SEARCH_PATHS = [
+  '/api/shop',
+  '/api/quick',
+  '/api/flash',
+  '/api/image-intent',
+  '/api/vision',
+  '/api/audio-intent',
+  '/api/intent',
+  '/api/bundle',
+];
+
+function isAiSearchPath(path: string): boolean {
+  const cleanPath = path.split('?')[0];
+  return AI_SEARCH_PATHS.some((p) => cleanPath === p || cleanPath.startsWith(`${p}/`));
+}
+
+function buildRateLimitMessage(
+  path: string,
+  code: string | undefined,
+  backendMessage: string | undefined,
+  retryAfter?: number,
+): string {
+  const waitSec = retryAfter ?? 60;
+  if (isAiSearchPath(path)) {
+    if (code === 'RATE_LIMITED') {
+      if (backendMessage && backendMessage.toLowerCase().includes('daily')) {
+        return backendMessage;
+      }
+      return `You're searching fast! Please wait ~${waitSec}s before trying again (limit: 5 searches per minute).`;
+    }
+    return 'Our AI servers are experiencing heavy load. Please wait a minute and try again.';
+  }
+  return backendMessage?.trim() || `Too many attempts. Please wait ${waitSec}s and try again.`;
 }
 
 const DEFAULT_TIMEOUT_MS = 45_000;
@@ -114,7 +183,16 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const data = await res.json().catch(() => ({}));
 
   if (!res.ok) {
-    const err = (data as { error?: { code?: string; message?: string; rawText?: string } }).error;
+    const err = (
+      data as {
+        error?: {
+          code?: string;
+          message?: string;
+          rawText?: string;
+          retryAfterSeconds?: number;
+        };
+      }
+    ).error;
 
     // Handle 401 cleanly without hard-reloading the page
     if (res.status === 401 && typeof window !== 'undefined') {
@@ -123,15 +201,30 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       window.dispatchEvent(new Event('clickon:unauthorized'));
     }
 
-    const fallbackMessage = TRANSIENT_STATUSES.has(res.status)
-      ? 'The server is waking up. Please try again in a few seconds.'
-      : 'Request failed';
+    const retryAfterSeconds = res.status === 429 ? parseRetryAfter(res, err) : undefined;
+    const fallbackMessage =
+      res.status === 429
+        ? buildRateLimitMessage(path, err?.code, err?.message, retryAfterSeconds)
+        : TRANSIENT_STATUSES.has(res.status)
+          ? 'The server is waking up. Please try again in a few seconds.'
+          : 'Request failed';
+
+    const message =
+      res.status === 429
+        ? buildRateLimitMessage(path, err?.code, err?.message, retryAfterSeconds)
+        : (err?.message ?? fallbackMessage);
 
     throw new ApiError(
-      err?.message ?? fallbackMessage,
-      err?.code ?? (TRANSIENT_STATUSES.has(res.status) ? 'SERVER_UNAVAILABLE' : 'UNKNOWN'),
+      message,
+      err?.code ??
+        (res.status === 429
+          ? 'RATE_LIMITED'
+          : TRANSIENT_STATUSES.has(res.status)
+            ? 'SERVER_UNAVAILABLE'
+            : 'UNKNOWN'),
       res.status,
       err?.rawText,
+      retryAfterSeconds,
     );
   }
   return data as T;
@@ -152,6 +245,7 @@ export interface QuickResponse {
   rows: CategoryRow[];
   crossSell: Product[];
   unfulfilledComponents: string[];
+  aiMeta?: AiMeta;
 }
 
 export interface FlashResponse {
@@ -159,6 +253,7 @@ export interface FlashResponse {
   tiers: Record<TierName, BasketTier>;
   crossSell: Product[];
   unfulfilledComponents: string[];
+  aiMeta?: AiMeta;
 }
 
 /** Combined smart-shop response: Quick rows + Flash tiers from one AI relevance pass. */
@@ -169,12 +264,14 @@ export interface ShopResponse {
   crossSell: Product[];
   unfulfilledComponents: string[];
   cached: boolean;
+  aiMeta?: AiMeta;
 }
 
 /** Image -> shopping intent + categories (Gemini Vision). */
 export interface ImageIntentResponse {
   intent: string;
   categories: string[];
+  aiMeta?: AiMeta;
 }
 
 export const api = {
@@ -266,14 +363,24 @@ export const api = {
     );
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const err = (data as { error?: { code?: string; message?: string } }).error;
+      const err = (data as { error?: { code?: string; message?: string; retryAfterSeconds?: number } }).error;
+      const retryAfterSeconds = res.status === 429 ? parseRetryAfter(res, err) : undefined;
       throw new ApiError(
-        err?.message ??
-          (TRANSIENT_STATUSES.has(res.status)
-            ? 'The server is waking up. Please try again in a few seconds.'
-            : 'Vision failed'),
-        err?.code ?? (TRANSIENT_STATUSES.has(res.status) ? 'SERVER_UNAVAILABLE' : 'UNKNOWN'),
+        res.status === 429
+          ? buildRateLimitMessage('/api/vision', err?.code, err?.message, retryAfterSeconds)
+          : (err?.message ??
+              (TRANSIENT_STATUSES.has(res.status)
+                ? 'The server is waking up. Please try again in a few seconds.'
+                : 'Vision failed')),
+        err?.code ??
+          (res.status === 429
+            ? 'RATE_LIMITED'
+            : TRANSIENT_STATUSES.has(res.status)
+              ? 'SERVER_UNAVAILABLE'
+              : 'UNKNOWN'),
         res.status,
+        undefined,
+        retryAfterSeconds,
       );
     }
     return data as VisionResponse;
@@ -294,14 +401,24 @@ export const api = {
     );
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const err = (data as { error?: { code?: string; message?: string } }).error;
+      const err = (data as { error?: { code?: string; message?: string; retryAfterSeconds?: number } }).error;
+      const retryAfterSeconds = res.status === 429 ? parseRetryAfter(res, err) : undefined;
       throw new ApiError(
-        err?.message ??
-          (TRANSIENT_STATUSES.has(res.status)
-            ? 'The server is waking up. Please try again in a few seconds.'
-            : 'Image analysis failed'),
-        err?.code ?? (TRANSIENT_STATUSES.has(res.status) ? 'SERVER_UNAVAILABLE' : 'UNKNOWN'),
+        res.status === 429
+          ? buildRateLimitMessage('/api/image-intent', err?.code, err?.message, retryAfterSeconds)
+          : (err?.message ??
+              (TRANSIENT_STATUSES.has(res.status)
+                ? 'The server is waking up. Please try again in a few seconds.'
+                : 'Image analysis failed')),
+        err?.code ??
+          (res.status === 429
+            ? 'RATE_LIMITED'
+            : TRANSIENT_STATUSES.has(res.status)
+              ? 'SERVER_UNAVAILABLE'
+              : 'UNKNOWN'),
         res.status,
+        undefined,
+        retryAfterSeconds,
       );
     }
     return data as ImageIntentResponse;
@@ -319,14 +436,24 @@ export const api = {
     );
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const err = (data as { error?: { code?: string; message?: string } }).error;
+      const err = (data as { error?: { code?: string; message?: string; retryAfterSeconds?: number } }).error;
+      const retryAfterSeconds = res.status === 429 ? parseRetryAfter(res, err) : undefined;
       throw new ApiError(
-        err?.message ??
-          (TRANSIENT_STATUSES.has(res.status)
-            ? 'The server is waking up. Please try again in a few seconds.'
-            : 'Audio failed'),
-        err?.code ?? (TRANSIENT_STATUSES.has(res.status) ? 'SERVER_UNAVAILABLE' : 'UNKNOWN'),
+        res.status === 429
+          ? buildRateLimitMessage('/api/audio-intent', err?.code, err?.message, retryAfterSeconds)
+          : (err?.message ??
+              (TRANSIENT_STATUSES.has(res.status)
+                ? 'The server is waking up. Please try again in a few seconds.'
+                : 'Audio failed')),
+        err?.code ??
+          (res.status === 429
+            ? 'RATE_LIMITED'
+            : TRANSIENT_STATUSES.has(res.status)
+              ? 'SERVER_UNAVAILABLE'
+              : 'UNKNOWN'),
         res.status,
+        undefined,
+        retryAfterSeconds,
       );
     }
     return data as { recognizedText: string };
@@ -352,6 +479,8 @@ export interface AuthResponse {
     displayName?: string;
     profilePicture?: string;
     authProvider: string;
+    isGuest?: boolean;
+    isDemo?: boolean;
     createdAt: string;
   };
 }
@@ -363,6 +492,8 @@ export interface UserProfile {
   displayName?: string;
   profilePicture?: string;
   authProvider: string;
+  isGuest?: boolean;
+  isDemo?: boolean;
   createdAt: string;
 }
 
@@ -378,6 +509,12 @@ export const authApi = {
     return request<AuthResponse>('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
+    });
+  },
+
+  guestLogin() {
+    return request<AuthResponse>('/api/auth/guest', {
+      method: 'POST',
     });
   },
 

@@ -96,10 +96,20 @@ export interface PaymentMethod {
   hint: string;
 }
 
+export type AiStatus = 'ok' | 'rate_limited' | 'quota_exhausted' | 'unavailable';
+
+export interface AiMeta {
+  status: AiStatus;
+  fallbackUsed: boolean;
+  message?: string;
+  retryAfterSeconds?: number;
+}
+
 export interface ApiErrorShape {
   code: string;
   message: string;
   rawText?: string;
+  retryAfterSeconds?: number;
 }
 
 // ---- Homepage module ----
@@ -130,7 +140,7 @@ export interface HomepageContext {
 }
 
 export interface HomepageFull {
-  personalized: { intents: HomepageIntent[]; context: HomepageContext; cached: boolean };
+  personalized: { intents: HomepageIntent[]; context: HomepageContext; cached: boolean; aiMeta?: AiMeta };
   trending: { intents: HomepageIntent[]; cached: boolean };
   smartBundles: { smartBundles: SmartBundle[]; cached: boolean };
 }
