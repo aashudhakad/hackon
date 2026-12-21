@@ -7,41 +7,54 @@ import { SAMPLE_SMART_BUNDLES } from '../seed/seedData';
 import { catalogRepository } from './catalogRepository';
 
 const DB_BUNDLE_CACHE_TTL_MS = 10 * 60 * 1000;
-const PER_CATEGORY_LIMIT = 12;
+const PER_CATEGORY_LIMIT = 24;
+const MAX_ITEMS_PER_BUNDLE = 4;
 
 interface BundleSpec {
   id: string;
   label: string;
   /** Primary categories chosen from backend `KNOWN_CATEGORIES`. */
   categories: string[];
-  /** Optional backup categories if a primary category has no in-stock DB products. */
+  /** Optional backup categories if a primary category has too few in-stock DB products. */
   fallbacks?: string[];
 }
 
 const BUNDLE_SPECS: readonly BundleSpec[] = [
   {
-    id: 'sb-pantry-staples',
-    label: 'Pantry Staples',
-    categories: ['ghee', 'biscuits'],
-    fallbacks: ['cooking oil', 'rice'],
+    id: 'sb-morning-breakfast',
+    label: 'Morning Breakfast',
+    categories: ['milk', 'bread', 'butter', 'eggs'],
+    fallbacks: ['fruit jam', 'oats'],
   },
   {
-    id: 'sb-tea-time',
-    label: 'Tea Time',
-    categories: ['tea', 'biscuits'],
-    fallbacks: ['namkeen'],
+    id: 'sb-movie-night',
+    label: 'Movie Night',
+    categories: ['popcorn', 'chips', 'cold drink', 'chocolate'],
+    fallbacks: ['nachos', 'soda'],
   },
   {
-    id: 'sb-chocolate-treats',
-    label: 'Chocolate Treats',
-    categories: ['chocolate', 'syrup'],
-    fallbacks: ['chips'],
+    id: 'sb-chai-time',
+    label: 'Chai & Snacks',
+    categories: ['tea', 'biscuits', 'namkeen'],
+    fallbacks: ['rusk', 'khakhra'],
   },
   {
     id: 'sb-morning-coffee',
-    label: 'Morning Coffee',
-    categories: ['coffee', 'chocolate'],
-    fallbacks: ['milk', 'biscuits'],
+    label: 'Coffee Break',
+    categories: ['coffee', 'milk', 'biscuits'],
+    fallbacks: ['sugar', 'cold coffee'],
+  },
+  {
+    id: 'sb-late-night-study',
+    label: 'Late-Night Study',
+    categories: ['noodles', 'cup noodles', 'energy drink', 'chocolate'],
+    fallbacks: ['chips', 'coffee'],
+  },
+  {
+    id: 'sb-home-cleaning',
+    label: 'Home Cleaning',
+    categories: ['detergent', 'dishwash', 'floor cleaner'],
+    fallbacks: ['surface cleaner', 'scrubber', 'kitchen roll'],
   },
 ];
 
@@ -50,6 +63,11 @@ let inFlightBuild: Promise<SmartBundle[]> | null = null;
 
 function clone(bundle: SmartBundle): SmartBundle {
   return JSON.parse(JSON.stringify(bundle)) as SmartBundle;
+}
+
+function hasValidImage(p: Product): boolean {
+  const url = (p.image ?? '').trim();
+  return url.startsWith('https://') || url.startsWith('http://');
 }
 
 function tierTotal(items: Product[]): number {
@@ -62,21 +80,29 @@ function valueScore(p: Product): number {
   return (p.ratings * Math.log10(p.noOfRatings + 10)) / price;
 }
 
-function pickBudget(pool: Product[]): Product {
+/** Prefer priced products with real image URLs so Smart Bundles look sharp and check out cleanly. */
+function preferredPool(pool: Product[]): Product[] {
   const priced = pool.filter((p) => p.price > 0);
-  const candidates = priced.length > 0 ? priced : pool;
-  return candidates.slice().sort((a, b) => a.price - b.price || b.rank - a.rank)[0];
+  const base = priced.length > 0 ? priced : pool;
+  const withImage = base.filter(hasValidImage);
+  return withImage.length > 0 ? withImage : base;
+}
+
+function pickBudget(pool: Product[]): Product {
+  return preferredPool(pool)
+    .slice()
+    .sort((a, b) => a.price - b.price || b.rank - a.rank)[0];
 }
 
 function pickPremium(pool: Product[], avoidIds: Set<string>): Product {
-  const sorted = pool
+  const sorted = preferredPool(pool)
     .slice()
     .sort((a, b) => b.ratings - a.ratings || b.noOfRatings - a.noOfRatings || b.price - a.price);
   return sorted.find((p) => !avoidIds.has(p.id)) ?? sorted[0];
 }
 
 function pickBalanced(pool: Product[], avoidIds: Set<string>): Product {
-  const sorted = pool
+  const sorted = preferredPool(pool)
     .slice()
     .sort((a, b) => valueScore(b) - valueScore(a) || b.ratings - a.ratings);
   return sorted.find((p) => !avoidIds.has(p.id)) ?? sorted[0];
@@ -91,14 +117,15 @@ function buildBundleFromPools(
   for (const cat of spec.categories) {
     if ((poolsByCategory.get(cat)?.length ?? 0) > 0 && !selectedCategories.includes(cat)) {
       selectedCategories.push(cat);
+      if (selectedCategories.length >= MAX_ITEMS_PER_BUNDLE) break;
     }
   }
 
-  if (selectedCategories.length < 2 && spec.fallbacks) {
+  if (selectedCategories.length < 3 && spec.fallbacks) {
     for (const cat of spec.fallbacks) {
       if ((poolsByCategory.get(cat)?.length ?? 0) > 0 && !selectedCategories.includes(cat)) {
         selectedCategories.push(cat);
-        if (selectedCategories.length >= 2) break;
+        if (selectedCategories.length >= 3) break;
       }
     }
   }
