@@ -124,11 +124,9 @@ export const catalogRepository = {
         .lean<RawProduct[]>()
         .exec();
 
-      if (docs.length > 0) {
-        const products = docs.map((d) => normalizeProduct(toRaw(d)));
-        catalogCache = { products, expiresAt: Date.now() + CATALOG_CACHE_TTL_MS };
-        return { products: products.map((p) => ({ ...p })) };
-      }
+      const products = docs.map((d) => normalizeProduct(toRaw(d)));
+      catalogCache = { products, expiresAt: Date.now() + CATALOG_CACHE_TTL_MS };
+      return { products: products.map((p) => ({ ...p })) };
     }
 
     const fallback = SAMPLE_PRODUCTS.filter((p) => p.availability === 'in-stock').map((p) => ({
