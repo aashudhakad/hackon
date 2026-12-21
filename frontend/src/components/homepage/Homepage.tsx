@@ -27,13 +27,25 @@ import { IntentCard } from './IntentCard';
 import { TrendingCard } from './TrendingCard';
 import { HomeSkeleton } from './HomeSkeleton';
 
-const CACHE_KEY = 'aie:homepage:v1';
-const CACHE_TTL_MS = 2 * 60 * 60 * 1000;
+const CACHE_KEY = 'aie:homepage:v2';
+const LEGACY_CACHE_KEY = 'aie:homepage:v1';
+const CACHE_TTL_MS = 30 * 60 * 1000;
+
+export function clearHomepageCache(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.removeItem(CACHE_KEY);
+    localStorage.removeItem(LEGACY_CACHE_KEY);
+  } catch {
+    // Ignore storage errors.
+  }
+}
 
 interface HomepageProps {
   onIntent: (query: string) => void;
   onBundle: (id: string) => void;
   disabled?: boolean;
+  refreshKey?: number;
 }
 
 const TIME_GREETING: Record<string, string> = {
@@ -67,7 +79,7 @@ function renderBundleIcon(id: string, label: string) {
   return <ShoppingBag className={cls} strokeWidth={1.75} />;
 }
 
-export function Homepage({ onIntent, onBundle, disabled }: HomepageProps) {
+export function Homepage({ onIntent, onBundle, disabled, refreshKey = 0 }: HomepageProps) {
   const [data, setData] = useState<HomepageFull | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -75,7 +87,12 @@ export function Homepage({ onIntent, onBundle, disabled }: HomepageProps) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const cached = getCached<HomepageFull>(CACHE_KEY, CACHE_TTL_MS);
+      try {
+        localStorage.removeItem(LEGACY_CACHE_KEY);
+      } catch {
+        // Ignore storage errors.
+      }
+      const cached = refreshKey === 0 ? getCached<HomepageFull>(CACHE_KEY, CACHE_TTL_MS) : null;
       if (cached) {
         setData(cached);
         setLoading(false);
@@ -104,7 +121,7 @@ export function Homepage({ onIntent, onBundle, disabled }: HomepageProps) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [refreshKey]);
 
   if (loading) return <HomeSkeleton />;
 
