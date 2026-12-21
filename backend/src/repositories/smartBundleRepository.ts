@@ -1,5 +1,6 @@
 import { isMongoConnected } from '../config/db';
 import { logger } from '../config/logger';
+import { ProductModel } from '../models/Product';
 import { SmartBundleModel, toSmartBundle } from '../models/SmartBundle';
 import { BasketTier, Product, SmartBundle, TierName } from '../types/domain';
 import { SAMPLE_SMART_BUNDLES } from '../seed/seedData';
@@ -180,12 +181,61 @@ async function buildDbBackedBundles(): Promise<SmartBundle[]> {
   return bundles;
 }
 
+function collectBundleItemIds(bundles: SmartBundle[]): string[] {
+  const ids = new Set<string>();
+  for (const bundle of bundles) {
+    for (const tier of Object.values(bundle.preassembled)) {
+      for (const item of tier.items) {
+        if (item?.id) ids.add(item.id);
+      }
+    }
+  }
+  return Array.from(ids);
+}
+
+/** Verifies every product ID referenced by Mongo `smartbundles` docs exists in-stock in `products`. */
+async function areBundlesValidInDb(bundles: SmartBundle[]): Promise<boolean> {
+  const referencedIds = collectBundleItemIds(bundles);
+  if (referencedIds.length === 0) return false;
+
+  const existing = await ProductModel.find(
+    { id: { $in: referencedIds }, availability: 'in-stock' },
+    { id: 1 },
+  )
+    .lean<{ id: string }[]>()
+    .exec();
+
+  const existingSet = new Set(existing.map((doc) => doc.id));
+  const missingIds = referencedIds.filter((id) => !existingSet.has(id));
+  if (missingIds.length > 0) {
+    logger.warn('smart_bundles_stale_db_docs_ignored', {
+      event: 'smart_bundles',
+      missingCount: missingIds.length,
+      sampleMissingIds: missingIds.slice(0, 6),
+    });
+    return false;
+  }
+  return true;
+}
+
+async function resolveMongoBundles(): Promise<SmartBundle[]> {
+  const docs = await SmartBundleModel.find().limit(6).exec();
+  if (docs.length > 0) {
+    const parsed = docs.map((d) => toSmartBundle(d.toObject()));
+    if (await areBundlesValidInDb(parsed)) {
+      dbBundleCache = { bundles: parsed, expiresAt: Date.now() + DB_BUNDLE_CACHE_TTL_MS };
+      return parsed;
+    }
+  }
+  return buildDbBackedBundles();
+}
+
 async function getDbBackedBundles(): Promise<SmartBundle[]> {
   if (dbBundleCache && dbBundleCache.expiresAt > Date.now()) {
     return dbBundleCache.bundles;
   }
   if (!inFlightBuild) {
-    inFlightBuild = buildDbBackedBundles().finally(() => {
+    inFlightBuild = resolveMongoBundles().finally(() => {
       inFlightBuild = null;
     });
   }
@@ -195,29 +245,26 @@ async function getDbBackedBundles(): Promise<SmartBundle[]> {
 /**
  * Smart Bundle repository.
  *
- * - If MongoDB has documents in `smartbundles`, serves those.
- * - If MongoDB is connected and `smartbundles` is empty, builds and caches the
- *   4 bundles (10-minute TTL) from real `in-stock` products in MongoDB so every
- *   bundle item has a valid DB ID, real price, and real image URL.
+ * - When MongoDB is connected: checks `smartbundles` docs and verifies all
+ *   referenced item IDs actually exist in-stock in `products`. If the
+ *   collection is empty OR contains stale `seed.ts` docs (like `coffee-1`),
+ *   builds the 4 bundles from real `in-stock` DB products. Caches the result
+ *   in memory for 10 minutes so `list()` and `findById()` stay consistent.
  * - Only falls back to `SAMPLE_SMART_BUNDLES` when MongoDB is disconnected.
  */
 export const smartBundleRepository = {
   async list(): Promise<SmartBundle[]> {
     if (isMongoConnected()) {
-      const docs = await SmartBundleModel.find().limit(6).exec();
-      if (docs.length > 0) return docs.map((d) => toSmartBundle(d.toObject()));
-      const built = await getDbBackedBundles();
-      return built.map(clone);
+      const bundles = await getDbBackedBundles();
+      return bundles.map(clone);
     }
     return SAMPLE_SMART_BUNDLES.map(clone);
   },
 
   async findById(id: string): Promise<SmartBundle | null> {
     if (isMongoConnected()) {
-      const doc = await SmartBundleModel.findOne({ id }).exec();
-      if (doc) return toSmartBundle(doc.toObject());
-      const built = await getDbBackedBundles();
-      const found = built.find((b) => b.id === id);
+      const bundles = await getDbBackedBundles();
+      const found = bundles.find((b) => b.id === id);
       return found ? clone(found) : null;
     }
     const found = SAMPLE_SMART_BUNDLES.find((b) => b.id === id);
