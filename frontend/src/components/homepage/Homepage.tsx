@@ -29,7 +29,7 @@ import { HomeSkeleton } from './HomeSkeleton';
 
 const CACHE_KEY = 'aie:homepage:v2';
 const LEGACY_CACHE_KEY = 'aie:homepage:v1';
-const CACHE_TTL_MS = 30 * 60 * 1000;
+const CACHE_TTL_MS = 2 * 60 * 60 * 1000;
 
 export function clearHomepageCache(): void {
   if (typeof window === 'undefined') return;
