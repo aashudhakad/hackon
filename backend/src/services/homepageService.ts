@@ -77,7 +77,7 @@ export const homepageService = {
   },
 
   async smartBundles(): Promise<SmartBundlesResponse> {
-    const key = 'bundles';
+    const key = 'bundles:v2';
     const cached = await homepageCache.get<{ smartBundles: SmartBundlesResponse['smartBundles'] }>(key);
     if (cached) return { smartBundles: cached.smartBundles, cached: true };
 
