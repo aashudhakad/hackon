@@ -36,8 +36,8 @@ export const crossSellSchema = z.object({
  */
 const checkoutItemSchema = z
   .object({
-    productId: z.string().trim().min(1).max(64).optional(),
-    id: z.string().trim().min(1).max(64).optional(),
+    productId: z.string().trim().min(1).max(160).optional(),
+    id: z.string().trim().min(1).max(160).optional(),
     quantity: z.number().int().min(1).max(20).default(1),
   })
   .refine((item) => Boolean(item.productId || item.id), {

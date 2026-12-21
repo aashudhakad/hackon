@@ -23,8 +23,8 @@ export function CrossSellStrip({ products, cart, onAdd, onIncrement, onDecrement
     cart.find((line) => line.product.id === productId)?.quantity ?? 0;
 
   return (
-    <div className="rounded-2xl border border-gray-100 bg-white p-3 shadow-card sm:p-4">
-      <p className="mb-3 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-gray-500">
+    <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-sm sm:p-4">
+      <p className="mb-3 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
         <Sparkles size={14} className="text-accent" />
         You might also need
       </p>

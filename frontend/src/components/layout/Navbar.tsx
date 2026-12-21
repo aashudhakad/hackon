@@ -2,8 +2,9 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Zap, Info, Package } from 'lucide-react';
+import { Zap, HelpCircle, Info, Package } from 'lucide-react';
 import { useCart } from '@/lib/cart';
+import { useTour } from '@/lib/tour';
 import { ModeToggle } from '@/components/ModeToggle';
 import { UserMenu } from '@/components/UserMenu';
 
@@ -17,6 +18,7 @@ import { UserMenu } from '@/components/UserMenu';
 export function Navbar() {
   const pathname = usePathname();
   const { mode, setMode } = useCart();
+  const { startTour } = useTour();
 
   const ownsModeToggle = pathname === '/' || pathname === '/shop';
   const isFlash = mode === 'flash';
@@ -67,13 +69,24 @@ export function Navbar() {
         </div>
 
         {/* Right cluster */}
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2.5">
           {!ownsModeToggle && (
             <div className="hidden sm:block">
               <ModeToggle mode={mode} onChange={setMode} />
             </div>
           )}
-          <UserMenu />
+          <button
+            type="button"
+            onClick={startTour}
+            aria-label="Take a tour"
+            title="Take a tour"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] sm:h-9 sm:w-9"
+          >
+            <HelpCircle className="h-4 w-4 sm:h-[18px] sm:w-[18px]" strokeWidth={1.75} />
+          </button>
+          <div data-tour="guest-nav" className="shrink-0">
+            <UserMenu />
+          </div>
         </div>
       </nav>
     </header>

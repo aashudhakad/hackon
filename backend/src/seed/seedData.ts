@@ -55,6 +55,17 @@ const RAW_PRODUCTS: RawProduct[] = [
   raw('bcer-2', 'Cerelac Wheat Apple, 300g', 'baby_cereal', 4.5, 8800, 240, 260),
   raw('coffee-1', 'Nescafe Classic Instant Coffee, 100g', 'coffee', 4.4, 9000, 320, 340),
   raw('coffee-2', 'Bru Instant Coffee, 200g', 'coffee', 4.2, 4100, 250, 280),
+  raw('milk-1', 'Amul Taaza Toned Milk, 1L', 'milk', 4.6, 15000, 72, 74),
+  raw('bread-1', 'Britannia Whole Wheat Bread, 400g', 'bread', 4.4, 6200, 50, 55),
+  raw('butter-1', 'Amul Pasteurised Butter, 100g', 'butter', 4.7, 18500, 58, 60),
+  raw('popcorn-1', 'Act II Golden Sizzle Popcorn, 90g', 'popcorn', 4.5, 9800, 35, 35),
+  raw('chips-1', 'Lays Classic Salted Chips, 50g', 'chips', 4.4, 11000, 20, 20),
+  raw('drink-1', 'Coca-Cola Soft Drink, 750ml', 'cold drink', 4.5, 14000, 40, 45),
+  raw('noodle-1', 'Maggi 2-Minute Masala Noodles, 280g', 'noodles', 4.7, 25000, 56, 60),
+  raw('namk-1', 'Haldiram Aloo Bhujia, 200g', 'namkeen', 4.5, 8400, 55, 60),
+  raw('tea-1', 'Tata Tea Gold, 500g', 'tea', 4.5, 13000, 290, 320),
+  raw('det-1', 'Surf Excel Easy Wash Detergent, 1kg', 'detergent', 4.6, 10500, 145, 160),
+  raw('dish-1', 'Vim Dishwash Liquid Gel, 500ml', 'dishwash', 4.6, 9400, 110, 125),
 ];
 
 export const SAMPLE_PRODUCTS: Product[] = RAW_PRODUCTS.map(normalizeProduct);
@@ -73,39 +84,57 @@ function buildTier(tier: TierName, ids: string[]): BasketTier {
 
 export const SAMPLE_SMART_BUNDLES: SmartBundle[] = [
   {
-    id: 'sb-pantry-staples',
-    label: 'Pantry Staples',
+    id: 'sb-morning-breakfast',
+    label: 'Morning Breakfast',
     preassembled: {
-      Budget: buildTier('Budget', ['ghee-3', 'bisc-1']),
-      Balanced: buildTier('Balanced', ['ghee-2', 'bisc-2']),
-      Premium: buildTier('Premium', ['ghee-1', 'bisc-2']),
+      Budget: buildTier('Budget', ['milk-1', 'bread-1']),
+      Balanced: buildTier('Balanced', ['milk-1', 'bread-1', 'butter-1']),
+      Premium: buildTier('Premium', ['milk-1', 'bread-1', 'butter-1']),
     },
   },
   {
-    id: 'sb-tea-time',
-    label: 'Tea Time',
+    id: 'sb-movie-night',
+    label: 'Movie Night',
     preassembled: {
-      Budget: buildTier('Budget', ['gtea-1', 'bisc-1']),
-      Balanced: buildTier('Balanced', ['gtea-2', 'bisc-2']),
-      Premium: buildTier('Premium', ['htea-2', 'bisc-2']),
+      Budget: buildTier('Budget', ['popcorn-1', 'chips-1']),
+      Balanced: buildTier('Balanced', ['popcorn-1', 'chips-1', 'drink-1']),
+      Premium: buildTier('Premium', ['popcorn-1', 'chips-1', 'drink-1', 'choc-2']),
     },
   },
   {
-    id: 'sb-chocolate-treats',
-    label: 'Chocolate Treats',
+    id: 'sb-chai-time',
+    label: 'Chai & Snacks',
     preassembled: {
-      Budget: buildTier('Budget', ['choc-1', 'syrup-1']),
-      Balanced: buildTier('Balanced', ['choc-3', 'syrup-1']),
-      Premium: buildTier('Premium', ['choc-2', 'syrup-2']),
+      Budget: buildTier('Budget', ['tea-1', 'bisc-1']),
+      Balanced: buildTier('Balanced', ['tea-1', 'bisc-2', 'namk-1']),
+      Premium: buildTier('Premium', ['htea-2', 'bisc-2', 'namk-1']),
     },
   },
   {
     id: 'sb-morning-coffee',
-    label: 'Morning Coffee',
+    label: 'Coffee Break',
     preassembled: {
-      Budget: buildTier('Budget', ['coffee-2']),
-      Balanced: buildTier('Balanced', ['coffee-1']),
-      Premium: buildTier('Premium', ['coffee-1', 'choc-2']),
+      Budget: buildTier('Budget', ['coffee-2', 'bisc-1']),
+      Balanced: buildTier('Balanced', ['coffee-1', 'milk-1', 'bisc-2']),
+      Premium: buildTier('Premium', ['coffee-1', 'milk-1', 'choc-2']),
+    },
+  },
+  {
+    id: 'sb-late-night-study',
+    label: 'Late-Night Study',
+    preassembled: {
+      Budget: buildTier('Budget', ['noodle-1', 'chips-1']),
+      Balanced: buildTier('Balanced', ['coffee-2', 'noodle-1', 'chips-1']),
+      Premium: buildTier('Premium', ['coffee-1', 'noodle-1', 'choc-2']),
+    },
+  },
+  {
+    id: 'sb-home-cleaning',
+    label: 'Home Cleaning',
+    preassembled: {
+      Budget: buildTier('Budget', ['det-1', 'dish-1']),
+      Balanced: buildTier('Balanced', ['det-1', 'dish-1']),
+      Premium: buildTier('Premium', ['det-1', 'dish-1']),
     },
   },
 ];

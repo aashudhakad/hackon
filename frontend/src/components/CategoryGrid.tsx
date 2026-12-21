@@ -33,7 +33,7 @@ export function CategoryGrid({ rows, cart, onAdd, onIncrement, onDecrement }: Ca
         return (
           <section key={name}>
             <div className="mb-2 flex items-center gap-2">
-              <h3 className="font-semibold capitalize text-gray-800">{name.replace(/_/g, ' ')}</h3>
+              <h3 className="font-semibold capitalize text-slate-800">{name.replace(/_/g, ' ')}</h3>
               {itemCount > 0 && (
                 <span
                   className="rounded-full px-2 py-0.5 text-xs font-medium"
@@ -45,7 +45,7 @@ export function CategoryGrid({ rows, cart, onAdd, onIncrement, onDecrement }: Ca
             </div>
 
             {isEmpty ? (
-              <div className="rounded-xl border border-dashed border-gray-300 bg-gray-50 p-4 text-sm text-gray-500">
+              <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-600">
                 No alternatives available for {name.replace(/_/g, ' ')}.
               </div>
             ) : (

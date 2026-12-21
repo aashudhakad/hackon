@@ -1,9 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { Search, SlidersHorizontal, X } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { useCart } from '@/lib/cart';
+import { shortProductName, useToast } from '@/lib/toast';
 import { Mode, ModeToggle } from '@/components/ModeToggle';
 import { TierBaskets } from '@/components/TierBaskets';
 import { CategoryGrid } from '@/components/CategoryGrid';
@@ -11,7 +13,9 @@ import { CrossSellStrip } from '@/components/CrossSellStrip';
 import { AiStatusNotice } from '@/components/AiStatusNotice';
 import { BoltIcon } from '@/components/icons';
 import { formatPrice } from '@/lib/format';
-import { TierName } from '@/lib/types';
+import { CategoryRow, Product, TierName } from '@/lib/types';
+
+type SortOption = 'recommended' | 'price_asc' | 'rating_desc';
 
 export default function ShopPage() {
   const router = useRouter();
@@ -45,6 +49,74 @@ export default function ShopPage() {
 
   const [loadingMsg, setLoadingMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [filterQuery, setFilterQuery] = useState('');
+  const [inCartOnly, setInCartOnly] = useState(false);
+  const [topRatedOnly, setTopRatedOnly] = useState(false);
+  const [sortBy, setSortBy] = useState<SortOption>('recommended');
+  const { showToast } = useToast();
+
+  const hasActiveFilters =
+    filterQuery.trim().length > 0 || inCartOnly || topRatedOnly || sortBy !== 'recommended';
+
+  const resetFilters = useCallback(() => {
+    setFilterQuery('');
+    setInCartOnly(false);
+    setTopRatedOnly(false);
+    setSortBy('recommended');
+  }, []);
+
+  const filteredRows: CategoryRow[] = useMemo(() => {
+    const q = filterQuery.trim().toLowerCase();
+    const inCartIds = new Set(cart.map((l) => l.product.id));
+
+    return rows
+      .map((row) => {
+        let items = row.alternatives.filter((p) => {
+          if (q && !`${p.name} ${p.brand} ${p.category}`.toLowerCase().includes(q)) return false;
+          if (inCartOnly && !inCartIds.has(p.id)) return false;
+          if (topRatedOnly && p.ratings < 4.2) return false;
+          return true;
+        });
+
+        if (sortBy === 'price_asc') {
+          items = items.slice().sort((a, b) => a.price - b.price);
+        } else if (sortBy === 'rating_desc') {
+          items = items
+            .slice()
+            .sort((a, b) => b.ratings - a.ratings || b.noOfRatings - a.noOfRatings);
+        }
+
+        return { ...row, alternatives: items };
+      })
+      .filter((row) => row.alternatives.length > 0);
+  }, [rows, filterQuery, inCartOnly, topRatedOnly, sortBy, cart]);
+
+  const handleAddWithToast = useCallback(
+    (product: Product) => {
+      addToCart(product);
+      showToast({
+        message: `Added ${shortProductName(product.name)}`,
+        actionLabel: 'Undo',
+        onAction: () => decrementItem(product.id),
+      });
+    },
+    [addToCart, decrementItem, showToast],
+  );
+
+  const handleDecrementWithToast = useCallback(
+    (productId: string) => {
+      const line = cart.find((l) => l.product.id === productId);
+      decrementItem(productId);
+      if (line && line.quantity <= 1) {
+        showToast({
+          message: `Removed ${shortProductName(line.product.name)}`,
+          actionLabel: 'Undo',
+          onAction: () => addToCart(line.product),
+        });
+      }
+    },
+    [cart, decrementItem, addToCart, showToast],
+  );
 
   // Redirect if no shopping data once cart hydration completes.
   useEffect(() => {
@@ -98,10 +170,11 @@ export default function ShopPage() {
 
   const handleSelectTier = useCallback(
     (tier: TierName) => {
-      if (!tiers) return;
+      if (!tiers || tier === flashTier) return;
       setFlashTier(tier);
+      showToast({ message: `Switched to ${tier} basket` });
     },
-    [tiers, setFlashTier],
+    [tiers, flashTier, setFlashTier, showToast],
   );
 
   if (!isHydrated) {
@@ -164,29 +237,112 @@ export default function ShopPage() {
             activeTier={flashTier} 
             cart={cart}
             onSelectTier={handleSelectTier}
-            onAdd={addToCart}
+            onAdd={handleAddWithToast}
             onIncrement={incrementItem}
-            onDecrement={decrementItem}
-            onRemove={removeItem} // ✅ ADDED: Pass onRemove to TierBaskets
+            onDecrement={handleDecrementWithToast}
+            onRemove={removeItem}
           />
         ) : (
-          <div>
-            <CategoryGrid 
-              rows={rows} 
-              cart={cart} 
-              onAdd={addToCart}
-              onIncrement={incrementItem}
-              onDecrement={decrementItem}
-            />
+          <div className="space-y-4">
+            {rows.length > 0 && (
+              <div className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+                <div className="relative min-w-0 flex-1">
+                  <Search
+                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+                    strokeWidth={1.75}
+                  />
+                  <input
+                    type="text"
+                    value={filterQuery}
+                    onChange={(e) => setFilterQuery(e.target.value)}
+                    placeholder="Filter items or brands..."
+                    aria-label="Filter items or brands"
+                    className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-8 text-xs text-slate-900 placeholder:text-slate-400 outline-none transition focus:border-[var(--accent)] focus:bg-white focus:ring-2 focus:ring-[var(--accent-ring)] sm:text-sm"
+                  />
+                  {filterQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setFilterQuery('')}
+                      aria-label="Clear filter"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-slate-400 transition hover:text-slate-800"
+                    >
+                      <X className="h-3.5 w-3.5" strokeWidth={2} />
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    aria-pressed={inCartOnly}
+                    onClick={() => setInCartOnly((v) => !v)}
+                    className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition active:scale-[0.98] motion-reduce:transition-none ${
+                      inCartOnly
+                        ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                        : 'border-slate-200 bg-white text-slate-700 hover:border-[var(--accent-border)]'
+                    }`}
+                  >
+                    In cart only
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={topRatedOnly}
+                    onClick={() => setTopRatedOnly((v) => !v)}
+                    className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition active:scale-[0.98] motion-reduce:transition-none ${
+                      topRatedOnly
+                        ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                        : 'border-slate-200 bg-white text-slate-700 hover:border-[var(--accent-border)]'
+                    }`}
+                  >
+                    4.2+ rated
+                  </button>
+                  <label className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-600">
+                    <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-slate-500" strokeWidth={1.75} />
+                    <select
+                      value={sortBy}
+                      onChange={(e) => setSortBy(e.target.value as SortOption)}
+                      aria-label="Sort items"
+                      className="bg-transparent text-xs font-semibold text-slate-800 outline-none"
+                    >
+                      <option value="recommended">Recommended</option>
+                      <option value="price_asc">Price: Low to High</option>
+                      <option value="rating_desc">Rating: High to Low</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+            )}
+
+            {rows.length > 0 && filteredRows.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
+                <p className="text-sm font-semibold text-slate-800">No items match your filters.</p>
+                <p className="mt-1 text-xs text-slate-500">Try clearing your search or toggling off a filter.</p>
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="mt-4 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[var(--accent-hover)] active:scale-[0.98] motion-reduce:transition-none"
+                >
+                  Reset filters
+                </button>
+              </div>
+            ) : (
+              <CategoryGrid
+                rows={hasActiveFilters ? filteredRows : rows}
+                cart={cart}
+                onAdd={handleAddWithToast}
+                onIncrement={incrementItem}
+                onDecrement={handleDecrementWithToast}
+              />
+            )}
           </div>
         )}
 
         <CrossSellStrip 
           products={crossSell} 
           cart={cart}
-          onAdd={addToCart}
+          onAdd={handleAddWithToast}
           onIncrement={incrementItem}
-          onDecrement={decrementItem}
+          onDecrement={handleDecrementWithToast}
         />
 
         {/* Cart Summary Bar */}

@@ -48,13 +48,15 @@ function renderBundleIcon(id: string, label: string) {
   const i = id.toLowerCase();
   const cls = 'h-5 w-5 text-[var(--accent)] transition-colors duration-200';
 
-  if (i.includes('movie') || t.includes('movie')) return <Popcorn className={cls} strokeWidth={1.75} />;
-  if (i.includes('maggi') || t.includes('maggi') || t.includes('noodle')) return <Utensils className={cls} strokeWidth={1.75} />;
+  if (i.includes('movie') || t.includes('movie') || t.includes('party')) return <Popcorn className={cls} strokeWidth={1.75} />;
+  if (i.includes('study') || t.includes('study') || i.includes('maggi') || t.includes('maggi') || t.includes('noodle')) {
+    return <Utensils className={cls} strokeWidth={1.75} />;
+  }
   if (i.includes('workout') || t.includes('gym')) return <Dumbbell className={cls} strokeWidth={1.75} />;
   if (i.includes('guest') || t.includes('host')) return <Home className={cls} strokeWidth={1.75} />;
   if (i.includes('rain') || t.includes('weather')) return <CloudRain className={cls} strokeWidth={1.75} />;
   if (i.includes('clean') || t.includes('wash') || t.includes('emergency')) return <SprayCan className={cls} strokeWidth={1.75} />;
-  if (i.includes('breakfast') || t.includes('morning') || t.includes('coffee') || t.includes('tea')) {
+  if (i.includes('breakfast') || t.includes('breakfast') || t.includes('morning') || t.includes('coffee') || t.includes('tea') || t.includes('chai')) {
     return <Coffee className={cls} strokeWidth={1.75} />;
   }
   if (i.includes('hangover') || t.includes('party')) return <GlassWater className={cls} strokeWidth={1.75} />;
@@ -161,7 +163,7 @@ export function Homepage({ onIntent, onBundle, disabled }: HomepageProps) {
 
       {/* Ready Baskets */}
       {smartBundles.smartBundles.length > 0 && (
-        <section>
+        <section data-tour="ready-baskets">
           <SectionHeader
             title="Ready baskets"
             subtitle="Tap to open"
@@ -174,7 +176,7 @@ export function Homepage({ onIntent, onBundle, disabled }: HomepageProps) {
                 type="button"
                 disabled={disabled}
                 onClick={() => onBundle(b.id)}
-                className="group flex h-28 flex-col items-center justify-center gap-2.5 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm transition-all duration-200 hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)]/50 hover:shadow-card active:scale-95 disabled:opacity-50"
+                className="group flex h-28 flex-col items-center justify-center gap-2.5 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm transition-all duration-200 hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)]/50 hover:shadow-card active:scale-[0.98] disabled:opacity-50 motion-reduce:transition-none"
               >
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent-soft)] transition-transform duration-200 group-hover:scale-105">
                   {renderBundleIcon(b.id, b.label)}

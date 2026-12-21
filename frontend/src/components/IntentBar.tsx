@@ -49,7 +49,10 @@ export function IntentBar({
         Search by dish, plan, or item
       </label>
 
-      <div className="flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm transition-all duration-200 hover:border-slate-300 focus-within:border-[var(--accent)] focus-within:shadow-card focus-within:ring-2 focus-within:ring-[var(--accent-ring)] sm:gap-2 sm:p-2">
+      <div
+        data-tour="intent-bar"
+        className="flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm transition-all duration-200 hover:border-slate-300 focus-within:border-[var(--accent)] focus-within:shadow-card focus-within:ring-2 focus-within:ring-[var(--accent-ring)] sm:gap-2 sm:p-2"
+      >
         <input
           id="intent"
           type="text"

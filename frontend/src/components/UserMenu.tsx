@@ -11,7 +11,19 @@ export function UserMenu() {
   const { user, isAuthenticated, isGuest, logout } = useAuth();
   const { count, clearUserCart } = useCart();
   const [isOpen, setIsOpen] = useState(false);
+  const [badgeBounce, setBadgeBounce] = useState(false);
+  const prevCountRef = useRef(count);
   const router = useRouter();
+
+  useEffect(() => {
+    if (count > prevCountRef.current) {
+      setBadgeBounce(true);
+      const t = window.setTimeout(() => setBadgeBounce(false), 250);
+      prevCountRef.current = count;
+      return () => window.clearTimeout(t);
+    }
+    prevCountRef.current = count;
+  }, [count]);
 
   const menuRef = useRef<HTMLDivElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
@@ -90,7 +102,11 @@ export function UserMenu() {
           >
             <ShoppingCart className="h-5 w-5 sm:h-6 sm:w-6" strokeWidth={1.75} />
             {count > 0 && (
-              <span className="absolute right-0 top-0 flex h-5 min-w-5 translate-x-1/4 -translate-y-1/4 items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-bold leading-none tabular-nums text-white">
+              <span
+                className={`absolute right-0 top-0 flex h-5 min-w-5 translate-x-1/4 -translate-y-1/4 items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-bold leading-none tabular-nums text-white motion-safe:transition-transform motion-safe:duration-200 ${
+                  badgeBounce ? 'scale-125' : 'scale-100'
+                }`}
+              >
                 {count > 9 ? '9+' : count}
               </span>
             )}
@@ -106,9 +122,14 @@ export function UserMenu() {
               {displayName}
             </span>
             {isGuest && (
-              <span className="hidden rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent)] sm:inline-flex">
-                Guest Demo
-              </span>
+              <>
+                <span className="inline-flex rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent)] sm:hidden">
+                  Demo
+                </span>
+                <span className="hidden rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent)] sm:inline-flex">
+                  Guest Demo
+                </span>
+              </>
             )}
             <ChevronDown className={`hidden h-4 w-4 text-slate-500 transition-transform sm:block ${isOpen ? 'rotate-180' : ''}`} />
           </button>

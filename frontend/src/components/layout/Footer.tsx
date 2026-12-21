@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Zap } from 'lucide-react';
 import { useCart } from '@/lib/cart';
+import { useTour } from '@/lib/tour';
 
 /**
  * Global footer. Mobile-first grid aligned to `max-w-5xl`.
@@ -11,6 +12,7 @@ import { useCart } from '@/lib/cart';
 export function Footer() {
   const router = useRouter();
   const { setMode } = useCart();
+  const { startTour } = useTour();
 
   const handleModeLink = (nextMode: 'quick' | 'flash') => {
     setMode(nextMode);
@@ -75,6 +77,15 @@ export function Footer() {
                 <Link href="/about#team" className="text-sm text-slate-600 transition-colors hover:text-slate-900">
                   Our Team
                 </Link>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={startTour}
+                  className="text-sm text-slate-600 transition-colors hover:text-slate-900"
+                >
+                  Take a tour
+                </button>
               </li>
             </ul>
           </div>

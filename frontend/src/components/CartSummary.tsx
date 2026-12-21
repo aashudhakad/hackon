@@ -29,11 +29,11 @@ export function CartSummary({ lines, total, currency, onInc, onDec, onRemove }: 
           Add items from the home screen to get started.
         </p>
       ) : (
-        <ul className="divide-y divide-gray-100">
+        <ul className="divide-y divide-slate-100">
           {lines.map(({ product, quantity }) => (
             <li key={product.id} className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:gap-3">
               <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gray-50">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-50">
                   <ProductImage
                     src={product.image}
                     alt={product.name}
@@ -44,10 +44,10 @@ export function CartSummary({ lines, total, currency, onInc, onDec, onRemove }: 
                 </div>
 
                 <div className="min-w-0 flex-1">
-                  <p className="line-clamp-2 text-xs font-medium leading-snug text-gray-800 sm:text-sm">
+                  <p className="line-clamp-2 text-xs font-medium leading-snug text-slate-800 sm:text-sm">
                     {product.name}
                   </p>
-                  <p className="mt-0.5 text-[11px] text-gray-500 sm:text-xs">
+                  <p className="mt-0.5 text-[11px] text-slate-500 sm:text-xs">
                     {formatPrice(product.price, product.currency)} each
                   </p>
                 </div>
@@ -63,11 +63,11 @@ export function CartSummary({ lines, total, currency, onInc, onDec, onRemove }: 
               </div>
 
               <div className="flex items-center justify-between gap-2 pl-[58px] sm:justify-end sm:gap-3 sm:pl-0">
-                <div className="flex items-center rounded-lg border border-gray-200 bg-white">
+                <div className="flex items-center rounded-lg border border-slate-200 bg-white">
                   <button
                     type="button"
                     onClick={() => onDec(product.id)}
-                    className="px-2.5 py-1 text-sm text-gray-600 transition hover:bg-gray-100"
+                    className="px-2.5 py-1 text-sm text-slate-600 transition hover:bg-slate-100"
                     aria-label="Decrease quantity"
                   >
                     −
@@ -76,7 +76,7 @@ export function CartSummary({ lines, total, currency, onInc, onDec, onRemove }: 
                   <button
                     type="button"
                     onClick={() => onInc(product.id)}
-                    className="px-2.5 py-1 text-sm text-gray-600 transition hover:bg-gray-100"
+                    className="px-2.5 py-1 text-sm text-slate-600 transition hover:bg-slate-100"
                     aria-label="Increase quantity"
                   >
                     +

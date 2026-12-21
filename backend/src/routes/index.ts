@@ -37,6 +37,7 @@ import {
   aiDailyIpRateLimit,
   aiMinuteRateLimit,
   checkoutRateLimit,
+  crossSellRateLimit,
   guestAuthRateLimit,
   homepageRateLimit,
   loginRateLimit,
@@ -107,8 +108,8 @@ apiRouter.get('/homepage/trending', asyncHandler(getTrending));
 apiRouter.get('/homepage/smart-bundles', asyncHandler(getHomepageSmartBundles));
 apiRouter.get('/homepage/full', optionalAuthenticate, homepageRateLimit, asyncHandler(getHomepageFull));
 
-// Cross-sell + checkout
-apiRouter.post('/cross-sell', ...aiGuards, validateBody(crossSellSchema), asyncHandler(getCrossSell));
+// Cross-sell + checkout (/cross-sell is deterministic catalog lookup, not an LLM call)
+apiRouter.post('/cross-sell', optionalAuthenticate, crossSellRateLimit, validateBody(crossSellSchema), asyncHandler(getCrossSell));
 apiRouter.post('/checkout', authenticate, checkoutRateLimit, validateBody(checkoutSchema), asyncHandler(checkout));
 
 // Orders (protected routes)
