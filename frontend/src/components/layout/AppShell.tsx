@@ -3,6 +3,8 @@
 import { usePathname } from 'next/navigation';
 import { ReactNode, useEffect } from 'react';
 import { useCart } from '@/lib/cart';
+import { ToastProvider } from '@/lib/toast';
+import { ToastViewport } from '@/components/ToastViewport';
 import { TourProvider } from '@/lib/tour';
 import { TourOverlay } from '@/components/TourOverlay';
 import { Navbar } from './Navbar';
@@ -49,25 +51,33 @@ export function AppShell({ children }: { children: ReactNode }) {
   const isBare = BARE_ROUTES.some((r) => pathname === r || pathname.startsWith(`${r}/`));
 
   if (isBare) {
-    return <div className={`${themeClass} min-h-screen transition-colors duration-300`}>{children}</div>;
+    return (
+      <ToastProvider>
+        <div className={`${themeClass} min-h-screen transition-colors duration-300`}>{children}</div>
+        <ToastViewport />
+      </ToastProvider>
+    );
   }
 
   const showBottomNav = !NO_BOTTOM_NAV.some((r) => pathname === r || pathname.startsWith(`${r}/`));
   const hasShopSummaryBar = pathname === '/shop' && count > 0;
 
   return (
-    <TourProvider>
-      <div
-        className={`${themeClass} flex min-h-screen flex-col transition-colors duration-300 ${
-          hasShopSummaryBar ? 'pb-24 sm:pb-20' : ''
-        }`}
-      >
-        <Navbar />
-        <main className={`flex-1 ${showBottomNav ? 'pb-16 md:pb-0' : ''}`}>{children}</main>
-        <Footer />
-        {showBottomNav && <BottomNav />}
-        <TourOverlay />
-      </div>
-    </TourProvider>
+    <ToastProvider>
+      <TourProvider>
+        <div
+          className={`${themeClass} flex min-h-screen flex-col transition-colors duration-300 ${
+            hasShopSummaryBar ? 'pb-24 sm:pb-20' : ''
+          }`}
+        >
+          <Navbar />
+          <main className={`flex-1 ${showBottomNav ? 'pb-16 md:pb-0' : ''}`}>{children}</main>
+          <Footer />
+          {showBottomNav && <BottomNav />}
+          <TourOverlay />
+          <ToastViewport />
+        </div>
+      </TourProvider>
+    </ToastProvider>
   );
 }

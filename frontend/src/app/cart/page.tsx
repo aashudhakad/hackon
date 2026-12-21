@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { ShoppingBag } from 'lucide-react';
 import { useCart } from '@/lib/cart';
 import { useAuth } from '@/lib/auth';
+import { shortProductName, useToast } from '@/lib/toast';
 import { formatPrice } from '@/lib/format';
 import { CartSummary } from '@/components/CartSummary';
 import { Button } from '@/components/ui/Button';
@@ -12,17 +13,61 @@ import { Button } from '@/components/ui/Button';
 export default function CartPage() {
   const router = useRouter();
   const { isAuthenticated } = useAuth();
+  const { showToast } = useToast();
   const [confirmingClear, setConfirmingClear] = useState(false);
   const {
     cart,
     total,
     count,
     currency,
+    setCart,
+    addToCart,
     incrementItem,
     decrementItem,
     removeItem,
     resetCart,
   } = useCart();
+
+  const handleDecrement = (productId: string) => {
+    const line = cart.find((l) => l.product.id === productId);
+    decrementItem(productId);
+    if (line && line.quantity <= 1) {
+      showToast({
+        message: `Removed ${shortProductName(line.product.name)}`,
+        actionLabel: 'Undo',
+        onAction: () => addToCart(line.product),
+      });
+    }
+  };
+
+  const handleRemove = (productId: string) => {
+    const line = cart.find((l) => l.product.id === productId);
+    removeItem(productId);
+    if (line) {
+      const snapshot = line;
+      showToast({
+        message: `Removed ${shortProductName(line.product.name)}`,
+        actionLabel: 'Undo',
+        onAction: () => {
+          setCart([
+            ...cart.filter((l) => l.product.id !== snapshot.product.id),
+            snapshot,
+          ]);
+        },
+      });
+    }
+  };
+
+  const handleClearBasket = () => {
+    const snapshot = cart.map((l) => ({ ...l }));
+    resetCart();
+    setConfirmingClear(false);
+    showToast({
+      message: 'Basket cleared',
+      actionLabel: 'Undo',
+      onAction: () => setCart(snapshot),
+    });
+  };
 
   const handleCheckout = () => {
     if (!isAuthenticated) {
@@ -76,8 +121,8 @@ export default function CartPage() {
                 total={total}
                 currency={currency}
                 onInc={incrementItem}
-                onDec={decrementItem}
-                onRemove={removeItem}
+                onDec={handleDecrement}
+                onRemove={handleRemove}
               />
             </div>
 
@@ -118,10 +163,7 @@ export default function CartPage() {
                       <div className="flex shrink-0 items-center gap-2">
                         <button
                           type="button"
-                          onClick={() => {
-                            resetCart();
-                            setConfirmingClear(false);
-                          }}
+                          onClick={handleClearBasket}
                           className="rounded-lg bg-red-600 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-red-700"
                         >
                           Yes, clear

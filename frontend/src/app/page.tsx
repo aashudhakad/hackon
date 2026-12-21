@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CheckCircle2, RefreshCw, Sparkles } from 'lucide-react';
+import { CheckCircle2, Clock, RefreshCw, Sparkles, X } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { useCart } from '@/lib/cart';
 import { linesFromProducts, smartBundleToBundle } from '@/lib/bundle';
@@ -62,6 +62,37 @@ function seedCartFromShopResult(
   return defaultCart;
 }
 
+const RECENT_SEARCHES_KEY = 'clickon_recent_searches';
+const MAX_RECENT_SEARCHES = 5;
+const MAX_RECENT_CHARS = 80;
+
+function readRecentSearches(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(RECENT_SEARCHES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((s): s is string => typeof s === 'string')
+      .map((s) => s.trim().slice(0, MAX_RECENT_CHARS))
+      .filter(Boolean)
+      .slice(0, MAX_RECENT_SEARCHES);
+  } catch {
+    return [];
+  }
+}
+
+function writeRecentSearches(list: string[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (list.length === 0) localStorage.removeItem(RECENT_SEARCHES_KEY);
+    else localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(list));
+  } catch {
+    // Ignore storage quota/privacy errors.
+  }
+}
+
 export default function HomePage() {
   const router = useRouter();
   const {
@@ -86,6 +117,37 @@ export default function HomePage() {
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [rateLimitCountdown, setRateLimitCountdown] = useState(0);
   const [lastFailedAction, setLastFailedAction] = useState<RetryAction | null>(null);
+  const [recentSearches, setRecentSearches] = useState<string[]>([]);
+
+  useEffect(() => {
+    setRecentSearches(readRecentSearches());
+  }, []);
+
+  const saveRecentSearch = useCallback((rawText: string) => {
+    const normalized = rawText.trim().slice(0, MAX_RECENT_CHARS);
+    if (!normalized) return;
+    setRecentSearches((prev) => {
+      const next = [
+        normalized,
+        ...prev.filter((item) => item.toLowerCase() !== normalized.toLowerCase()),
+      ].slice(0, MAX_RECENT_SEARCHES);
+      writeRecentSearches(next);
+      return next;
+    });
+  }, []);
+
+  const removeRecentSearch = useCallback((target: string) => {
+    setRecentSearches((prev) => {
+      const next = prev.filter((item) => item !== target);
+      writeRecentSearches(next);
+      return next;
+    });
+  }, []);
+
+  const clearRecentSearches = useCallback(() => {
+    setRecentSearches([]);
+    writeRecentSearches([]);
+  }, []);
 
   const isLoading = loadingKind !== null;
 
@@ -130,6 +192,7 @@ export default function HomePage() {
       const trimmed = text.trim();
       if (!trimmed) return;
 
+      saveRecentSearch(trimmed);
       setError(null);
       setErrorCode(null);
       setRateLimitCountdown(0);
@@ -163,7 +226,7 @@ export default function HomePage() {
         setLoadingKind(null);
       }
     },
-    [mode, router, setSubmittedIntent, setCategories, setRows, setTiers, setCrossSell, setUnfulfilled, setAiMeta, setFlashTier, setCart],
+    [mode, router, saveRecentSearch, setSubmittedIntent, setCategories, setRows, setTiers, setCrossSell, setUnfulfilled, setAiMeta, setFlashTier, setCart],
   );
 
   const handleVisionFile = useCallback(
@@ -463,12 +526,53 @@ export default function HomePage() {
                 type="button"
                 disabled={isLoading}
                 onClick={() => handleChipClick(sample)}
-                className="rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 shadow-sm transition-all duration-200 hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)] active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+                className="rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 shadow-sm transition-all duration-200 hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
               >
                 {sample}
               </button>
             ))}
           </div>
+
+          {/* Recent Searches (hidden when empty) */}
+          {recentSearches.length > 0 && (
+            <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5 px-1">
+              <span className="mr-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500">
+                <Clock className="h-3 w-3" strokeWidth={1.75} />
+                Recent
+              </span>
+              {recentSearches.map((query) => (
+                <span
+                  key={query}
+                  className="inline-flex max-w-[200px] items-center rounded-full border border-slate-200 bg-slate-50 text-xs text-slate-700 transition hover:border-[var(--accent-border)]"
+                >
+                  <button
+                    type="button"
+                    disabled={isLoading}
+                    onClick={() => handleChipClick(query)}
+                    className="truncate py-1 pl-2.5 pr-1 font-medium transition hover:text-[var(--accent)] active:scale-[0.98] disabled:opacity-50 motion-reduce:transition-none"
+                  >
+                    {query}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isLoading}
+                    onClick={() => removeRecentSearch(query)}
+                    aria-label={`Remove ${query}`}
+                    className="shrink-0 rounded-full p-1 pr-1.5 text-slate-400 transition hover:text-slate-900 disabled:opacity-50"
+                  >
+                    <X className="h-3 w-3" strokeWidth={2} />
+                  </button>
+                </span>
+              ))}
+              <button
+                type="button"
+                onClick={clearRecentSearches}
+                className="ml-1 text-[11px] font-medium text-slate-500 underline-offset-2 transition hover:text-slate-900 hover:underline"
+              >
+                Clear
+              </button>
+            </div>
+          )}
         </section>
 
         <section className="mt-8 sm:mt-10">

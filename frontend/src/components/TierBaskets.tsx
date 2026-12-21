@@ -16,6 +16,16 @@ interface TierBasketsProps {
   onRemove: (productId: string) => void;
 }
 
+function computeMrpSavings(items: Product[]): number {
+  const raw = items.reduce((sum, item) => {
+    if (item.actualPrice && item.actualPrice > item.price) {
+      return sum + (item.actualPrice - item.price);
+    }
+    return sum;
+  }, 0);
+  return Math.round(raw);
+}
+
 export function TierBaskets({
   tiers,
   activeTier,
@@ -29,6 +39,8 @@ export function TierBaskets({
   const tier = tiers[activeTier];
   const items = tier?.items ?? [];
   const currency = items[0]?.currency ?? 'INR';
+  const budgetTotal = tiers.Budget?.total ?? 0;
+  const activeSavings = computeMrpSavings(items);
 
   const getQuantity = (productId: string): number =>
     cart.find((line) => line.product.id === productId)?.quantity ?? 0;
@@ -90,26 +102,62 @@ export function TierBaskets({
       </div>
 
       {/* Tier selector */}
+      {activeSavings > 0 && (
+        <div className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-flash-200 bg-flash-50 px-3 py-1 text-xs font-semibold tabular-nums text-flash-700">
+          You save {formatPrice(activeSavings, currency)} vs MRP on this basket
+        </div>
+      )}
+
       <div className="grid grid-cols-3 gap-2">
         {TIER_NAMES.map((name) => {
           const isActive = name === activeTier;
+          const tierItems = tiers[name]?.items ?? [];
           const total = tiers[name]?.total ?? 0;
-          const cur = tiers[name]?.items[0]?.currency ?? 'INR';
+          const cur = tierItems[0]?.currency ?? 'INR';
+          const savings = computeMrpSavings(tierItems);
+          const deltaVsBudget = Math.round(total - budgetTotal);
+          const deltaLabel =
+            name === 'Budget'
+              ? total > 0
+                ? 'Lowest price'
+                : null
+              : budgetTotal > 0 && deltaVsBudget > 0
+                ? `+${formatPrice(deltaVsBudget, cur)} vs Budget`
+                : null;
+
           return (
             <button
               key={name}
               type="button"
               onClick={() => onSelectTier(name)}
-              className={`flex min-h-14 flex-col items-center justify-center rounded-xl border p-2 text-center transition-all duration-200 ${
+              className={`flex min-h-[4.5rem] flex-col items-center justify-center rounded-xl border p-2 text-center transition-all duration-200 active:scale-[0.98] motion-reduce:transition-none ${
                 isActive
                   ? 'border-flash-600 bg-flash-600 text-white shadow-sm'
                   : 'border-slate-200 bg-white text-slate-700 hover:border-flash-300'
               }`}
             >
               <span className="text-xs font-bold sm:text-sm">{name}</span>
-              <span className={`mt-0.5 text-[11px] tabular-nums sm:text-xs ${isActive ? 'text-flash-50' : 'text-slate-600'}`}>
+              <span className={`mt-0.5 text-xs font-semibold tabular-nums sm:text-sm ${isActive ? 'text-white' : 'text-slate-900'}`}>
                 {formatPrice(total, cur)}
               </span>
+              {savings > 0 && (
+                <span
+                  className={`mt-1 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums leading-none ${
+                    isActive ? 'bg-white/20 text-white' : 'bg-flash-50 text-flash-700'
+                  }`}
+                >
+                  Save {formatPrice(savings, cur)}
+                </span>
+              )}
+              {deltaLabel && (
+                <span
+                  className={`mt-0.5 text-[10px] leading-tight tabular-nums ${
+                    isActive ? 'text-flash-50' : 'text-slate-500'
+                  }`}
+                >
+                  {deltaLabel}
+                </span>
+              )}
             </button>
           );
         })}

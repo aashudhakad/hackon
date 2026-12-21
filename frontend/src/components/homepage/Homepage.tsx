@@ -176,7 +176,7 @@ export function Homepage({ onIntent, onBundle, disabled }: HomepageProps) {
                 type="button"
                 disabled={disabled}
                 onClick={() => onBundle(b.id)}
-                className="group flex h-28 flex-col items-center justify-center gap-2.5 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm transition-all duration-200 hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)]/50 hover:shadow-card active:scale-95 disabled:opacity-50"
+                className="group flex h-28 flex-col items-center justify-center gap-2.5 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm transition-all duration-200 hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)]/50 hover:shadow-card active:scale-[0.98] disabled:opacity-50 motion-reduce:transition-none"
               >
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent-soft)] transition-transform duration-200 group-hover:scale-105">
                   {renderBundleIcon(b.id, b.label)}

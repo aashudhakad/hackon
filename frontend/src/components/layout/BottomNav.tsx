@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import { useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { Home, ShoppingCart, Package, User } from 'lucide-react';
 import { useCart } from '@/lib/cart';
@@ -16,6 +16,18 @@ export function BottomNav() {
   const router = useRouter();
   const { count } = useCart();
   const { isAuthenticated } = useAuth();
+  const [badgeBounce, setBadgeBounce] = useState(false);
+  const prevCountRef = useRef(count);
+
+  useEffect(() => {
+    if (count > prevCountRef.current) {
+      setBadgeBounce(true);
+      const t = window.setTimeout(() => setBadgeBounce(false), 250);
+      prevCountRef.current = count;
+      return () => window.clearTimeout(t);
+    }
+    prevCountRef.current = count;
+  }, [count]);
 
   const items = [
     { href: '/', label: 'Home', icon: Home },
@@ -49,7 +61,11 @@ export function BottomNav() {
               <span className="relative">
                 <Icon className="h-5 w-5" />
                 {typeof badge === 'number' && badge > 0 && (
-                  <span className="absolute -right-2 -top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white">
+                  <span
+                    className={`absolute -right-2 -top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold tabular-nums text-white motion-safe:transition-transform motion-safe:duration-200 ${
+                      badgeBounce ? 'scale-125' : 'scale-100'
+                    }`}
+                  >
                     {badge > 9 ? '9+' : badge}
                   </span>
                 )}

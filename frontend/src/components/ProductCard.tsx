@@ -76,7 +76,13 @@ export function ProductCard({
             size="sm"
           />
         ) : (
-          <Button variant="outline" tone={tone} size="sm" onClick={() => onAdd(p)}>
+          <Button
+            variant="outline"
+            tone={tone}
+            size="sm"
+            onClick={() => onAdd(p)}
+            className="active:scale-[0.98] motion-reduce:transition-none"
+          >
             ADD
           </Button>
         )}
@@ -137,7 +143,14 @@ export function ProductCard({
               className="w-full"
             />
           ) : (
-            <Button variant="outline" tone={tone} size="sm" fullWidth onClick={() => onAdd(p)}>
+            <Button
+              variant="outline"
+              tone={tone}
+              size="sm"
+              fullWidth
+              onClick={() => onAdd(p)}
+              className="active:scale-[0.98] motion-reduce:transition-none"
+            >
               ADD
             </Button>
           )}
