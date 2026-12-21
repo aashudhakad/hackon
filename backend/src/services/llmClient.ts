@@ -1,5 +1,6 @@
 import { env } from '../config/env';
 import { logger } from '../config/logger';
+import { AppError } from '../errors';
 import { AudioClip, ImageInput } from '../types/domain';
 import { LLMClient } from './interfaces';
 
@@ -68,12 +69,25 @@ export class StubLLMClient implements LLMClient {
   }
 
   async imageToIntentText(image: ImageInput): Promise<string> {
-    // Deterministic placeholder intent derived from image metadata.
+    if (env.nodeEnv === 'production') {
+      throw new AppError(
+        'Legacy image endpoint is disabled in production. Use /api/image-intent instead.',
+        503,
+        'FEATURE_UNAVAILABLE',
+      );
+    }
     const kb = Math.round(image.sizeBytes / 1024);
     return `kitchen essentials bundle (from ${image.mimeType}, ${kb}KB image)`;
   }
 
   async audioToIntentText(clip: AudioClip): Promise<string> {
+    if (env.nodeEnv === 'production') {
+      throw new AppError(
+        'Legacy audio endpoint is disabled in production. Use browser speech recognition instead.',
+        503,
+        'FEATURE_UNAVAILABLE',
+      );
+    }
     const seconds = Math.round(clip.durationMs / 1000);
     return `weekly grocery restock (from ${seconds}s audio clip)`;
   }

@@ -28,9 +28,9 @@ export function CrossSellStrip({ products, cart, onAdd, onIncrement, onDecrement
         <Sparkles size={14} className="text-accent" />
         You might also need
       </p>
-      <div className="-mx-3 flex snap-x snap-mandatory gap-3 overflow-x-auto px-3 pb-2 sm:mx-0 sm:px-0">
+      <div className="-mx-3 flex snap-x snap-mandatory items-stretch gap-3 overflow-x-auto px-3 pb-2 sm:mx-0 sm:px-0">
         {products.map((p) => (
-          <div key={p.id} className="snap-start">
+          <div key={p.id} className="flex snap-start">
             <ProductCard
               product={p}
               quantity={getQuantity(p.id)}

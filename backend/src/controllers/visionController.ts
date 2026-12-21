@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { UnsupportedImageError } from '../errors';
+import { detectImageMagic } from '../services/fileMagic';
 import { checkImageAcceptance } from '../services/imageAcceptance';
 import { visionProcessor } from '../services/visionProcessor';
 import { intentParser } from '../services/intentParser';
@@ -22,13 +23,18 @@ export async function processVision(req: Request, res: Response): Promise<void> 
     throw new UnsupportedImageError('No image file was provided.');
   }
 
-  const acceptance = checkImageAcceptance(file.mimetype, file.size);
+  const detected = detectImageMagic(file.buffer);
+  if (!detected) {
+    throw new UnsupportedImageError('Invalid or corrupted image file. Use JPEG, PNG, WebP, HEIC, or AVIF.');
+  }
+
+  const acceptance = checkImageAcceptance(detected.mimeType, file.size);
   if (!acceptance.accepted) {
     throw new UnsupportedImageError(acceptance.message);
   }
 
   const image: ImageInput = {
-    mimeType: file.mimetype as ImageInput['mimeType'],
+    mimeType: detected.mimeType as ImageInput['mimeType'],
     sizeBytes: file.size,
     data: file.buffer,
   };

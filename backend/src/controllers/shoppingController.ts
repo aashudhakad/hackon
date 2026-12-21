@@ -1,10 +1,14 @@
 import { Request, Response } from 'express';
-import { generateCategoriesForIntent, sanitizeCategories } from '../services/geminiClient';
+import {
+  buildAiMeta,
+  generateCategoriesForIntentWithMeta,
+  sanitizeCategories,
+} from '../services/geminiClient';
 import { catalogRepository } from '../repositories/catalogRepository';
 import { bundleGenerator } from '../services/bundleGenerator';
 import { crossSellEngine } from '../services/crossSellEngine';
 import { smartShopService } from '../services/smartShopService';
-import { Bundle, RequiredComponent, StructuredIntent } from '../types/domain';
+import { AiMeta, Bundle, RequiredComponent, StructuredIntent } from '../types/domain';
 
 /** Max product alternatives per category row in Quick mode. */
 const QUICK_MAX_PER_CATEGORY = 5;
@@ -15,14 +19,13 @@ interface ModeBody {
 }
 
 /**
- * Resolves the category list for a request: uses pre-supplied categories when
- * present (so a second mode call can skip the LLM), otherwise asks Gemini.
+ * Resolves the category list for a request along with AI status metadata.
  */
-async function resolveCategories(body: ModeBody): Promise<string[]> {
+async function resolveCategories(body: ModeBody): Promise<{ categories: string[]; aiMeta: AiMeta }> {
   if (Array.isArray(body.categories) && body.categories.length > 0) {
-    return sanitizeCategories(body.categories);
+    return { categories: sanitizeCategories(body.categories), aiMeta: buildAiMeta('ok', false) };
   }
-  return generateCategoriesForIntent(body.intent ?? '');
+  return generateCategoriesForIntentWithMeta(body.intent ?? '');
 }
 
 /** Builds a deterministic Bundle from a category list + per-category products. */
@@ -52,7 +55,7 @@ async function buildBundle(
  */
 export async function quickMode(req: Request, res: Response): Promise<void> {
   const body = req.body as ModeBody;
-  const categories = await resolveCategories(body);
+  const { categories, aiMeta } = await resolveCategories(body);
   const { bundle, crossSell } = await buildBundle(body.intent ?? '', categories);
 
   const rows = bundle.rows.map((row) => ({
@@ -65,6 +68,7 @@ export async function quickMode(req: Request, res: Response): Promise<void> {
     rows,
     crossSell,
     unfulfilledComponents: bundle.unfulfilledComponents,
+    aiMeta,
   });
 }
 
@@ -74,7 +78,7 @@ export async function quickMode(req: Request, res: Response): Promise<void> {
  */
 export async function flashMode(req: Request, res: Response): Promise<void> {
   const body = req.body as ModeBody;
-  const categories = await resolveCategories(body);
+  const { categories, aiMeta } = await resolveCategories(body);
   const { bundle, crossSell } = await buildBundle(body.intent ?? '', categories);
 
   res.json({
@@ -82,6 +86,7 @@ export async function flashMode(req: Request, res: Response): Promise<void> {
     tiers: bundle.tiers,
     crossSell,
     unfulfilledComponents: bundle.unfulfilledComponents,
+    aiMeta,
   });
 }
 

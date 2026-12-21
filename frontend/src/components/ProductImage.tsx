@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CategoryIcon } from './CategoryIcon';
 
 interface ProductImageProps {
@@ -11,40 +11,72 @@ interface ProductImageProps {
   className?: string;
 }
 
-/**
- * ProductImage component with automatic fallback to category icon
- * when image is missing or fails to load.
- * Optimized for fast loading - shows fallback immediately if no src.
- */
-export function ProductImage({ src, alt, category = '', brand = '', className = '' }: ProductImageProps) {
-  const [imageError, setImageError] = useState(false);
-
-  // If no image URL, show category icon immediately (no loading state)
-  if (!src) {
-    return (
-      <div className={`flex items-center justify-center bg-gradient-to-br from-gray-100 to-gray-200 ${className}`}>
-        <CategoryIcon category={category} className="w-1/2 h-1/2 text-gray-400" />
-      </div>
-    );
-  }
-
-  // If image failed to load, show category icon
-  if (imageError) {
-    return (
-      <div className={`flex items-center justify-center bg-gradient-to-br from-gray-100 to-gray-200 ${className}`}>
-        <CategoryIcon category={category} className="w-1/2 h-1/2 text-gray-400" />
-      </div>
-    );
-  }
-
-  // Show image with error handling
+function isSafeImageSrc(value: string): boolean {
   return (
-    <img
-      src={src}
-      alt={alt}
-      className={className}
-      onError={() => setImageError(true)}
-      loading="lazy"
-    />
+    value.startsWith('https://') ||
+    value.startsWith('http://') ||
+    (value.startsWith('/') && !value.startsWith('//'))
+  );
+}
+
+/**
+ * ProductImage component with scheme validation, shimmer loading skeleton,
+ * and automatic fallback to a category icon when missing or broken.
+ */
+export function ProductImage({ src, alt, category = '', className = '' }: ProductImageProps) {
+  const rawSrc = src?.trim() ?? '';
+  const normalizedSrc = rawSrc && isSafeImageSrc(rawSrc) ? rawSrc : '';
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const [imageError, setImageError] = useState(false);
+  const [isLoaded, setIsLoaded] = useState(false);
+
+  useEffect(() => {
+    setImageError(false);
+    setIsLoaded(false);
+
+    const img = imgRef.current;
+    if (normalizedSrc && img?.complete) {
+      if (img.naturalWidth > 0) {
+        setIsLoaded(true);
+      } else {
+        setImageError(true);
+      }
+    }
+  }, [normalizedSrc]);
+
+  if (!normalizedSrc || imageError) {
+    return (
+      <div
+        className={`flex items-center justify-center bg-gradient-to-br from-slate-100 to-slate-200/80 ${className}`}
+        role="img"
+        aria-label={alt}
+      >
+        <CategoryIcon category={category} className="h-1/2 w-1/2 text-slate-400" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative h-full w-full overflow-hidden">
+      {!isLoaded && (
+        <div
+          className="absolute inset-0 animate-pulse bg-gradient-to-r from-slate-100 via-slate-200 to-slate-100"
+          aria-hidden="true"
+        />
+      )}
+      <img
+        ref={imgRef}
+        src={normalizedSrc}
+        alt={alt}
+        className={`${className} transition-opacity duration-300 ${isLoaded ? 'opacity-100' : 'opacity-0'}`}
+        onLoad={() => setIsLoaded(true)}
+        onError={() => {
+          setImageError(true);
+          setIsLoaded(false);
+        }}
+        loading="lazy"
+        decoding="async"
+      />
+    </div>
   );
 }

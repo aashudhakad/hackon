@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Bike, CheckCircle2, Package, PartyPopper } from 'lucide-react';
 
 interface DeliveryTimerProps {
   orderCreatedAt: string;
@@ -13,30 +14,50 @@ export function DeliveryTimer({ orderCreatedAt, deliveryMinutes = 5, onDelivered
   const [status, setStatus] = useState<'processing' | 'in-transit' | 'delivered'>('processing');
   const [showCelebration, setShowCelebration] = useState(false);
 
+  const hasDeliveredRef = useRef(false);
+  const onDeliveredRef = useRef(onDelivered);
+  const celebrationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   useEffect(() => {
+    onDeliveredRef.current = onDelivered;
+  }, [onDelivered]);
+
+  useEffect(() => {
+    hasDeliveredRef.current = false;
     const deliveryTimeMs = deliveryMinutes * 60 * 1000;
     const orderTime = new Date(orderCreatedAt).getTime();
     const deliveryTime = orderTime + deliveryTimeMs;
+    let interval: ReturnType<typeof setInterval> | null = null;
+
+    const finish = () => {
+      setTimeLeft(0);
+      setStatus('delivered');
+      if (interval) {
+        clearInterval(interval);
+        interval = null;
+      }
+      if (!hasDeliveredRef.current) {
+        hasDeliveredRef.current = true;
+        onDeliveredRef.current?.();
+        setShowCelebration(true);
+        celebrationTimerRef.current = setTimeout(() => {
+          setShowCelebration(false);
+        }, 3000);
+      }
+    };
 
     const updateTimer = () => {
       const now = Date.now();
       const remaining = deliveryTime - now;
 
-      if (remaining <= 0) {
-        setTimeLeft(0);
-        setStatus('delivered');
-        if (onDelivered) onDelivered();
-        setShowCelebration(true);
-        setTimeout(() => setShowCelebration(false), 3000);
+      if (remaining <= 0 || !Number.isFinite(remaining)) {
+        finish();
         return;
       }
 
       setTimeLeft(remaining);
 
-      // Update status based on time
-      const elapsed = now - orderTime;
-      const elapsedMinutes = elapsed / 60000;
-      
+      const elapsedMinutes = (now - orderTime) / 60000;
       if (elapsedMinutes < 1) {
         setStatus('processing');
       } else if (elapsedMinutes < deliveryMinutes) {
@@ -45,140 +66,126 @@ export function DeliveryTimer({ orderCreatedAt, deliveryMinutes = 5, onDelivered
     };
 
     updateTimer();
-    const interval = setInterval(updateTimer, 1000);
+    if (!hasDeliveredRef.current) {
+      interval = setInterval(updateTimer, 1000);
+    }
 
-    return () => clearInterval(interval);
-  }, [orderCreatedAt, deliveryMinutes, onDelivered]);
+    return () => {
+      if (interval) clearInterval(interval);
+      if (celebrationTimerRef.current) {
+        clearTimeout(celebrationTimerRef.current);
+        celebrationTimerRef.current = null;
+      }
+    };
+  }, [orderCreatedAt, deliveryMinutes]);
 
   const minutes = Math.floor(timeLeft / 60000);
   const seconds = Math.floor((timeLeft % 60000) / 1000);
-  const progress = ((deliveryMinutes * 60 * 1000 - timeLeft) / (deliveryMinutes * 60 * 1000)) * 100;
+  const durationMs = deliveryMinutes * 60 * 1000;
+  const rawProgress = durationMs > 0 ? ((durationMs - timeLeft) / durationMs) * 100 : 0;
+  const progress = Math.min(100, Math.max(0, rawProgress));
 
   const statusConfig = {
     processing: {
-      label: 'Processing Order',
-      color: 'blue',
-      icon: '📦',
-      description: 'Preparing your items...',
+      label: 'Packing your basket',
+      icon: Package,
+      description: 'Items are being picked and packed.',
     },
     'in-transit': {
-      label: 'Out for Delivery',
-      color: 'yellow',
-      icon: '🚚',
-      description: 'On the way to you!',
+      label: 'Out for delivery',
+      icon: Bike,
+      description: 'Your rider is on the way.',
     },
     delivered: {
       label: 'Delivered',
-      color: 'green',
-      icon: '✅',
-      description: 'Enjoy your order!',
+      icon: CheckCircle2,
+      description: 'Your basket has arrived.',
     },
   };
 
   const currentStatus = statusConfig[status];
+  const StatusIcon = currentStatus.icon;
 
   if (status === 'delivered') {
     return (
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-green-50 to-emerald-50 border-2 border-green-200 p-6 text-center">
+      <div className="relative overflow-hidden rounded-2xl border border-green-200 bg-green-50 p-5 text-center">
         {showCelebration && (
-          <div className="absolute inset-0 flex items-center justify-center text-6xl animate-bounce">
-            🎉
+          <div className="pointer-events-none absolute right-4 top-4 text-green-600 animate-bounce" aria-hidden="true">
+            <PartyPopper className="h-6 w-6" strokeWidth={1.75} />
           </div>
         )}
-        <div className="text-5xl mb-3">{currentStatus.icon}</div>
-        <h3 className="text-2xl font-bold text-green-800 mb-1">{currentStatus.label}</h3>
-        <p className="text-green-700 font-medium">{currentStatus.description}</p>
+        <div className="mb-3 flex justify-center">
+          <span className="inline-flex items-center rounded-full border border-green-200 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-green-700">
+            Simulated live tracker (Demo)
+          </span>
+        </div>
+        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-green-100 text-green-700">
+          <StatusIcon className="h-6 w-6" strokeWidth={1.75} />
+        </div>
+        <h3 className="mb-1 text-lg font-bold text-green-800">{currentStatus.label}</h3>
+        <p className="text-sm font-medium text-green-700">{currentStatus.description}</p>
       </div>
     );
   }
 
   return (
-    <div className={`rounded-2xl bg-gradient-to-br ${
-      status === 'processing' 
-        ? 'from-blue-50 to-indigo-50 border-2 border-blue-200' 
-        : 'from-amber-50 to-orange-50 border-2 border-amber-200'
-    } p-6`}>
+    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
       {/* Status Header */}
-      <div className="flex items-center justify-between mb-4">
-        <div className="flex items-center gap-3">
-          <div className="text-3xl animate-pulse">{currentStatus.icon}</div>
-          <div>
-            <h3 className={`text-lg font-bold ${
-              status === 'processing' ? 'text-blue-800' : 'text-amber-800'
-            }`}>
-              {currentStatus.label}
-            </h3>
-            <p className={`text-sm ${
-              status === 'processing' ? 'text-blue-600' : 'text-amber-600'
-            }`}>
-              {currentStatus.description}
-            </p>
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
+            <StatusIcon className="h-5 w-5" strokeWidth={1.75} />
+          </div>
+          <div className="min-w-0">
+            <h3 className="text-base font-bold text-slate-900">{currentStatus.label}</h3>
+            <p className="text-xs text-slate-600 sm:text-sm">{currentStatus.description}</p>
           </div>
         </div>
+        <span className="inline-flex shrink-0 items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
+          Simulated live tracker (Demo)
+        </span>
       </div>
 
       {/* Countdown Timer */}
-      <div className="mb-4">
-        <div className="flex items-center justify-center gap-2 mb-2">
-          <div className="text-center">
-            <div className={`text-4xl font-bold ${
-              status === 'processing' ? 'text-blue-700' : 'text-amber-700'
-            }`}>
+      <div className="mb-4 text-center">
+        <div className="flex items-center justify-center gap-2">
+          <div>
+            <div className="text-3xl font-bold tabular-nums text-slate-900 sm:text-4xl">
               {String(minutes).padStart(2, '0')}
             </div>
-            <div className="text-xs text-gray-600 font-medium">MIN</div>
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">min</div>
           </div>
-          <div className={`text-3xl font-bold ${
-            status === 'processing' ? 'text-blue-700' : 'text-amber-700'
-          }`}>
-            :
-          </div>
-          <div className="text-center">
-            <div className={`text-4xl font-bold ${
-              status === 'processing' ? 'text-blue-700' : 'text-amber-700'
-            }`}>
+          <div className="pb-4 text-2xl font-bold text-slate-400">:</div>
+          <div>
+            <div className="text-3xl font-bold tabular-nums text-slate-900 sm:text-4xl">
               {String(seconds).padStart(2, '0')}
             </div>
-            <div className="text-xs text-gray-600 font-medium">SEC</div>
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">sec</div>
           </div>
         </div>
-        <p className="text-center text-sm text-gray-600 font-medium">
-          until delivery
-        </p>
+        <p className="mt-1 text-xs font-medium text-slate-600">estimated arrival</p>
       </div>
 
       {/* Progress Bar */}
-      <div className="relative h-3 bg-white rounded-full overflow-hidden shadow-inner">
+      <div className="relative h-2 overflow-hidden rounded-full bg-slate-100">
         <div
-          className={`absolute inset-y-0 left-0 transition-all duration-1000 ease-linear ${
-            status === 'processing' 
-              ? 'bg-gradient-to-r from-blue-500 to-blue-600' 
-              : 'bg-gradient-to-r from-amber-500 to-orange-500'
-          }`}
+          className="absolute inset-y-0 left-0 rounded-full bg-[var(--accent)] transition-all duration-1000 ease-linear"
           style={{ width: `${progress}%` }}
-        >
-          <div className="absolute inset-0 bg-white/30 animate-pulse" />
-        </div>
+        />
       </div>
 
       {/* Progress Stages */}
-      <div className="mt-4 flex justify-between items-center text-xs">
-        <div className={`flex items-center gap-1 ${
-          progress >= 0 ? 'text-blue-600 font-semibold' : 'text-gray-400'
-        }`}>
-          <span className={progress >= 0 ? 'scale-125' : ''}>📦</span>
-          <span>Order Placed</span>
+      <div className="mt-3 grid grid-cols-3 gap-1 text-[11px] sm:text-xs">
+        <div className={`flex items-center justify-start gap-1 whitespace-nowrap ${progress >= 0 ? 'font-semibold text-[var(--accent)]' : 'text-slate-500'}`}>
+          <Package className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+          <span>Placed</span>
         </div>
-        <div className={`flex items-center gap-1 ${
-          progress >= 20 ? 'text-amber-600 font-semibold' : 'text-gray-400'
-        }`}>
-          <span className={progress >= 20 ? 'scale-125' : ''}>🚚</span>
-          <span>In Transit</span>
+        <div className={`flex items-center justify-center gap-1 whitespace-nowrap ${progress >= 20 ? 'font-semibold text-[var(--accent)]' : 'text-slate-500'}`}>
+          <Bike className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+          <span>En route</span>
         </div>
-        <div className={`flex items-center gap-1 ${
-          progress >= 100 ? 'text-green-600 font-semibold' : 'text-gray-400'
-        }`}>
-          <span className={progress >= 100 ? 'scale-125' : ''}>✅</span>
+        <div className={`flex items-center justify-end gap-1 whitespace-nowrap ${progress >= 100 ? 'font-semibold text-green-700' : 'text-slate-500'}`}>
+          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
           <span>Delivered</span>
         </div>
       </div>

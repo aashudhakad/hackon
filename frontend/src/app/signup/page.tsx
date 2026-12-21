@@ -5,11 +5,12 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { SignupForm } from '@/components/SignupForm';
 import { useAuth } from '@/lib/auth';
 import { useCart } from '@/lib/cart';
+import { sanitizeCallbackUrl } from '@/lib/navigation';
 
 function useCallbackUrl(): string {
   const searchParams = useSearchParams();
   const cb = searchParams.get('callbackUrl');
-  if (cb) return cb;
+  if (cb) return sanitizeCallbackUrl(cb);
   if (searchParams.get('redirect') === 'checkout') return '/checkout';
   return '/';
 }
@@ -40,11 +41,11 @@ function SignupInner() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gray-50 px-4 py-10">
+    <div className="flex min-h-screen items-center justify-center bg-[#F8F9FA] px-4 py-10">
       <div className="w-full max-w-md">
         {callbackUrl === '/checkout' && (
-          <div className="mb-4 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-center text-sm text-blue-700">
-            Create an account to continue with your order — your cart is saved.
+          <div className="mb-4 rounded-2xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-4 py-3 text-center text-sm font-medium text-[var(--accent)]">
+            Create an account to place your order. Your cart is saved.
           </div>
         )}
         <SignupForm

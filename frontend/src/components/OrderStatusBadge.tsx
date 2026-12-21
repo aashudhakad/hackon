@@ -10,7 +10,7 @@ export function OrderStatusBadge({ status }: OrderStatusBadgeProps) {
       case 'processing':
         return {
           label: 'Processing',
-          className: 'bg-blue-100 text-blue-800',
+          className: 'bg-[var(--accent-soft)] text-[var(--accent)]',
         };
       case 'in-transit':
         return {

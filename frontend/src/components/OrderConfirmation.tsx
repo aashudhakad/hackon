@@ -1,10 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { Check } from 'lucide-react';
 import { Order, Product } from '@/lib/types';
 import { formatPrice } from '@/lib/format';
-import { OrderStatusBadge } from './OrderStatusBadge';
 import { DeliveryTimer } from './DeliveryTimer';
+import { ProductImage } from './ProductImage';
 import { useRouter } from 'next/navigation';
 
 interface OrderConfirmationProps {
@@ -12,38 +12,31 @@ interface OrderConfirmationProps {
   onDone: () => void;
 }
 
-/** Order confirmation: shows ordered items, quantities, payment method, total. */
+/** Order confirmation: shows ordered items, quantities, payment method, and total. */
 export function OrderConfirmation({ order, onDone }: OrderConfirmationProps) {
   const router = useRouter();
   const currency = order.items[0]?.currency ?? 'INR';
-  const [isDelivered, setIsDelivered] = useState(order.status === 'delivered');
 
   return (
-    <div className="mx-auto max-w-md py-16">
-      <div className="text-center mb-6">
-        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-green-100 text-green-600">
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
-            <path d="M20 6 9 17l-5-5" />
-          </svg>
+    <div className="mx-auto max-w-md px-4 py-10 sm:py-14">
+      <div className="mb-6 text-center">
+        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-green-100 text-green-700">
+          <Check className="h-7 w-7" strokeWidth={2.5} />
         </div>
-        <h2 className="text-2xl font-semibold">Order confirmed</h2>
-        <p className="mt-1 text-sm text-gray-500">Order #{order.id.slice(0, 8)}</p>
+        <h2 className="text-2xl font-bold text-slate-900">Order confirmed</h2>
+        <p className="mt-1 text-sm tabular-nums text-slate-600">Order #{order.id.slice(0, 8)}</p>
       </div>
 
       {/* Delivery Timer */}
       <div className="mb-6">
-        <DeliveryTimer 
-          orderCreatedAt={order.createdAt} 
-          deliveryMinutes={5}
-          onDelivered={() => setIsDelivered(true)}
-        />
+        <DeliveryTimer orderCreatedAt={order.createdAt} deliveryMinutes={5} />
       </div>
-      
+
       {/* Order Details */}
-      <div className="bg-white rounded-xl shadow-sm p-6">
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
         {order.paymentMethod && (
-          <p className="mb-4 text-sm text-gray-600 text-center">
-            Paid with <span className="font-medium text-gray-900">{order.paymentMethod}</span>
+          <p className="mb-4 text-center text-sm text-slate-600">
+            Paid with <span className="font-semibold text-slate-900">{order.paymentMethod}</span>
           </p>
         )}
 
@@ -51,42 +44,53 @@ export function OrderConfirmation({ order, onDone }: OrderConfirmationProps) {
           {order.items.map((p, i) => {
             const qty = (p as Product & { quantity?: number }).quantity ?? 1;
             return (
-              <li key={`${p.id}-${i}`} className="flex justify-between items-center text-sm border-b border-gray-100 pb-3 last:border-0">
-                <div className="flex items-center gap-3">
-                  {p.image && (
-                    <img src={p.image} alt={p.name} className="w-12 h-12 object-cover rounded-lg" />
-                  )}
-                  <div>
-                    <span className="text-gray-900 font-medium block">{p.name}</span>
-                    {qty > 1 && <span className="text-gray-500 text-xs">Quantity: {qty}</span>}
+              <li
+                key={`${p.id}-${i}`}
+                className="flex items-center justify-between gap-3 border-b border-slate-100 pb-3 text-sm last:border-0"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-slate-50">
+                    <ProductImage
+                      src={p.image}
+                      alt={p.name}
+                      category={p.component}
+                      brand={p.brand}
+                      className="h-full w-full object-contain"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="block line-clamp-2 font-medium text-slate-900">{p.name}</span>
+                    {qty > 1 && <span className="text-xs text-slate-600">Qty: {qty}</span>}
                   </div>
                 </div>
-                <span className="font-semibold text-gray-900">{formatPrice(p.price * qty, p.currency)}</span>
+                <span className="shrink-0 whitespace-nowrap font-semibold tabular-nums text-slate-900">
+                  {formatPrice(p.price * qty, p.currency)}
+                </span>
               </li>
             );
           })}
         </ul>
 
-        <div className="mt-4 flex justify-between border-t-2 border-gray-200 pt-4 font-bold text-lg">
+        <div className="mt-4 flex justify-between border-t border-slate-200 pt-4 text-lg font-bold text-slate-900">
           <span>Total</span>
-          <span>{formatPrice(order.total, currency)}</span>
+          <span className="tabular-nums">{formatPrice(order.total, currency)}</span>
         </div>
       </div>
 
-      <div className="mt-8 flex flex-col gap-3">
+      <div className="mt-6 flex flex-col gap-3">
         <button
           type="button"
           onClick={() => router.push('/orders')}
-          className="rounded-xl bg-blue-600 px-6 py-3 font-medium text-white hover:bg-blue-700 transition shadow-lg hover:shadow-xl"
+          className="rounded-xl bg-[var(--accent)] px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[var(--accent-hover)] sm:text-base"
         >
           View All Orders
         </button>
         <button
           type="button"
           onClick={onDone}
-          className="rounded-xl bg-gray-900 px-6 py-3 font-medium text-white hover:bg-gray-800 transition shadow-lg hover:shadow-xl"
+          className="rounded-xl border border-slate-200 bg-white px-6 py-3 text-sm font-semibold text-slate-800 shadow-sm transition hover:bg-slate-50 sm:text-base"
         >
-          Start a New Search
+          Shop Again
         </button>
       </div>
     </div>

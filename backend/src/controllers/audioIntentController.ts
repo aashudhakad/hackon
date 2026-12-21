@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { InvalidAudioError } from '../errors';
+import { detectAudioMagic } from '../services/fileMagic';
 import { checkAudioAcceptance } from '../services/audioAcceptance';
 import { audioIntentProcessor } from '../services/audioIntentProcessor';
 import { prepareRecognizedText } from '../services/recognizedText';
@@ -20,6 +21,11 @@ export async function processAudioIntent(req: Request, res: Response): Promise<v
     throw new InvalidAudioError('No audio clip was provided.', 'NO_AUDIO');
   }
 
+  const detected = detectAudioMagic(file.buffer);
+  if (!detected) {
+    throw new InvalidAudioError('Invalid or unsupported audio clip format.', 'INVALID_AUDIO');
+  }
+
   // durationMs is supplied by the client (browsers cannot infer it server-side).
   const durationMs = Number((req.body as { durationMs?: number }).durationMs ?? 0);
 
@@ -32,7 +38,7 @@ export async function processAudioIntent(req: Request, res: Response): Promise<v
   }
 
   const clip: AudioClip = {
-    mimeType: file.mimetype,
+    mimeType: detected.mimeType,
     durationMs,
     sizeBytes: file.size,
     data: file.buffer,

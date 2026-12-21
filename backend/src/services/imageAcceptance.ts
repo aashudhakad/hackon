@@ -1,13 +1,17 @@
 import { env } from '../config/env';
 
 /**
- * Image acceptance validation (Task 10.1).
- *
- * Property 8 (Requirement 3.7): a file is accepted for vision processing if and
- * only if it is JPEG/PNG and <= 10 MB; otherwise it is rejected and the user
- * stays on the Intent_Hub.
+ * Image acceptance validation.
+ * Supports JPEG, PNG, WebP, HEIC/HEIF, and AVIF up to 5 MB.
  */
-export const SUPPORTED_IMAGE_TYPES = ['image/jpeg', 'image/png'] as const;
+export const SUPPORTED_IMAGE_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/heic',
+  'image/heif',
+  'image/avif',
+] as const;
 
 export type SupportedImageType = (typeof SUPPORTED_IMAGE_TYPES)[number];
 
@@ -22,14 +26,14 @@ export function checkImageAcceptance(mimeType: string, sizeBytes: number): Image
     return {
       accepted: false,
       reason: 'format',
-      message: 'Supported image formats are JPEG and PNG (max 5 MB).',
+      message: 'Supported image formats are JPEG, PNG, WebP, HEIC, and AVIF (max 5 MB).',
     };
   }
-  if (sizeBytes > env.limits.maxImageBytes) {
+  if (sizeBytes <= 0 || sizeBytes > env.limits.maxImageBytes) {
     return {
       accepted: false,
       reason: 'size',
-      message: 'File size greater than 5 MB. Supported formats are JPEG and PNG.',
+      message: 'Image must be non-empty and up to 5 MB.',
     };
   }
   return { accepted: true };

@@ -1,10 +1,18 @@
 import { Response, Request } from 'express';
+import { env } from '../config/env';
 import { authService } from '../services/authService';
 import { SignupInput, LoginInput } from './authSchemas';
 
 export interface AuthRequest<T = unknown> extends Request {
   body: T;
-  user?: any; // Passport user or our custom user object
+  user?: {
+    userId?: string;
+    email?: string;
+    name?: string;
+    role?: string;
+    isGuest?: boolean;
+    isDemo?: boolean;
+  };
 }
 
 /**
@@ -26,11 +34,33 @@ export async function login(req: AuthRequest<LoginInput>, res: Response): Promis
 }
 
 /**
+ * POST /api/auth/guest - Issue a stateless ephemeral guest demo session
+ */
+export async function guestLogin(_req: Request, res: Response): Promise<void> {
+  const result = authService.createGuestSession();
+  res.status(201).json(result);
+}
+
+/**
  * GET /api/auth/me - Get current user profile
  */
 export async function getProfile(req: AuthRequest, res: Response): Promise<void> {
   if (!req.user || !req.user.userId) {
-    res.status(401).json({ error: 'Not authenticated' });
+    res.status(401).json({ error: { code: 'NO_TOKEN', message: 'Not authenticated' } });
+    return;
+  }
+
+  if (req.user.isGuest || req.user.isDemo || req.user.userId.startsWith('guest:')) {
+    res.json({
+      id: req.user.userId,
+      email: req.user.email ?? 'guest@demo.clickon.local',
+      username: 'guest_shopper',
+      displayName: req.user.name ?? 'Guest Shopper',
+      authProvider: 'guest',
+      isGuest: true,
+      isDemo: true,
+      createdAt: new Date(),
+    });
     return;
   }
 
@@ -42,22 +72,18 @@ export async function getProfile(req: AuthRequest, res: Response): Promise<void>
  * GET /api/auth/google/callback - Google OAuth callback
  */
 export async function googleCallback(req: AuthRequest, res: Response): Promise<void> {
+  const frontendUrl = env.frontendUrl.replace(/\/+$/, '');
   try {
-    // User is attached by passport
     const user = req.user as any;
-    
     if (!user) {
-      res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:3000'}/login?error=auth_failed`);
+      res.redirect(`${frontendUrl}/login?error=oauth_failed`);
       return;
     }
 
-    // Generate JWT token
     const result = await authService.googleAuth(user);
-    
-    // Redirect to frontend with token
-    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
-    res.redirect(`${frontendUrl}/auth/callback?token=${result.token}`);
-  } catch (error) {
-    res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:3000'}/login?error=server_error`);
+    // Use URL hash fragment so tokens never leak into proxy logs or Referer headers.
+    res.redirect(`${frontendUrl}/auth/callback#token=${encodeURIComponent(result.token)}`);
+  } catch {
+    res.redirect(`${frontendUrl}/login?error=oauth_failed`);
   }
 }

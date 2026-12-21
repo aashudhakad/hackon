@@ -61,10 +61,10 @@ export function ProductCard({
           <ProductImage src={p.image} alt={p.name} category={p.component} brand={p.brand} className="h-full w-full object-contain" />
         </div>
         <div className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-medium text-gray-800">{p.name}</span>
-          <span className="flex items-baseline gap-1.5">
-            <span className="text-sm font-bold text-gray-900">{formatPrice(p.price, p.currency)}</span>
-            {off && <span className="text-xs text-gray-400 line-through">{formatPrice(p.actualPrice, p.currency)}</span>}
+          <span className="line-clamp-2 text-xs font-medium leading-tight text-gray-800 sm:text-sm">{p.name}</span>
+          <span className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+            <span className="text-sm font-bold tabular-nums text-slate-900">{formatPrice(p.price, p.currency)}</span>
+            {off && <span className="text-xs tabular-nums text-slate-500 line-through">{formatPrice(p.actualPrice, p.currency)}</span>}
           </span>
         </div>
         {inCart ? (
@@ -87,57 +87,61 @@ export function ProductCard({
   // grid layout
   return (
     <div
-      className={`flex w-36 shrink-0 flex-col rounded-2xl border bg-white p-2.5 shadow-card transition hover:shadow-card-hover sm:w-44 sm:p-3 ${
+      className={`flex h-full w-36 shrink-0 flex-col rounded-2xl border bg-white p-2.5 shadow-card transition hover:shadow-card-hover sm:w-44 sm:p-3 ${
         inCart ? selectedRing : 'border-gray-100'
       } ${className}`}
     >
       <div className="relative">
         {off && (
           <span
-            className={`absolute left-1 top-1 z-10 rounded-md px-1.5 py-0.5 text-[10px] font-bold text-white ${
+            className={`absolute left-1.5 top-1.5 z-10 rounded-md px-1.5 py-0.5 text-[10px] font-bold text-white shadow-sm ${
               tone === 'flash' ? 'bg-flash-600' : 'bg-accent'
             }`}
           >
             {off}% OFF
           </span>
         )}
-        <div className="flex h-24 items-center justify-center overflow-hidden rounded-xl bg-gray-50 sm:h-28">
-          <ProductImage src={p.image} alt={p.name} category={p.component} brand={p.brand} className="h-full w-full object-contain" />
+        <div className="aspect-square w-full overflow-hidden rounded-xl bg-gray-50">
+          <ProductImage src={p.image} alt={p.name} category={p.component} brand={p.brand} className="h-full w-full object-contain p-1" />
         </div>
       </div>
 
-      <span className="mt-2 line-clamp-2 min-h-[2rem] text-xs font-medium leading-tight text-gray-800 sm:text-sm">
+      <span className="mt-2 line-clamp-2 min-h-[2.15rem] text-xs font-medium leading-snug text-gray-800 sm:min-h-[2.5rem] sm:text-sm">
         {p.name}
       </span>
 
-      {p.ratings > 0 && (
-        <span className="mt-1 inline-flex w-fit items-center gap-1 rounded-md bg-green-50 px-1.5 py-0.5 text-[10px] font-semibold text-green-700 sm:text-xs">
-          <Star size={11} className="fill-green-600 text-green-600" />
-          {p.ratings.toFixed(1)}
-          <span className="font-normal text-green-600/70">({p.noOfRatings.toLocaleString('en-IN')})</span>
-        </span>
-      )}
-
-      <div className="mt-1.5 flex items-baseline gap-1">
-        <span className="text-sm font-bold text-gray-900">{formatPrice(p.price, p.currency)}</span>
-        {off && <span className="text-[10px] text-gray-400 line-through sm:text-xs">{formatPrice(p.actualPrice, p.currency)}</span>}
+      <div className="mt-1 min-h-[1.25rem]">
+        {p.ratings > 0 && (
+          <span className="inline-flex w-fit items-center gap-1 rounded-md bg-green-50 px-1.5 py-0.5 text-[10px] font-semibold text-green-700 sm:text-xs">
+            <Star size={11} className="fill-green-600 text-green-600" />
+            {p.ratings.toFixed(1)}
+            <span className="font-normal text-green-600/70">({p.noOfRatings.toLocaleString('en-IN')})</span>
+          </span>
+        )}
       </div>
 
-      <div className="mt-2">
-        {inCart ? (
-          <QuantityStepper
-            quantity={quantity}
-            onIncrement={() => onIncrement(p.id)}
-            onDecrement={() => onDecrement(p.id)}
-            tone={tone}
-            size="md"
-            className="w-full"
-          />
-        ) : (
-          <Button variant="outline" tone={tone} size="sm" fullWidth onClick={() => onAdd(p)}>
-            ADD
-          </Button>
-        )}
+      <div className="mt-auto pt-1.5">
+        <div className="flex flex-wrap items-baseline gap-x-1 gap-y-0.5">
+          <span className="text-sm font-bold tabular-nums text-slate-900">{formatPrice(p.price, p.currency)}</span>
+          {off && <span className="text-[10px] tabular-nums text-slate-500 line-through sm:text-xs">{formatPrice(p.actualPrice, p.currency)}</span>}
+        </div>
+
+        <div className="mt-2">
+          {inCart ? (
+            <QuantityStepper
+              quantity={quantity}
+              onIncrement={() => onIncrement(p.id)}
+              onDecrement={() => onDecrement(p.id)}
+              tone={tone}
+              size="md"
+              className="w-full"
+            />
+          ) : (
+            <Button variant="outline" tone={tone} size="sm" fullWidth onClick={() => onAdd(p)}>
+              ADD
+            </Button>
+          )}
+        </div>
       </div>
     </div>
   );

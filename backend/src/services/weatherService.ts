@@ -41,7 +41,18 @@ function conditionLabel(bucket: WeatherBucket, tempC: number | null): string {
 const UNKNOWN: WeatherInfo = { tempC: null, condition: 'Unknown', bucket: 'unknown' };
 
 export async function getWeather(lat?: number, lon?: number): Promise<WeatherInfo> {
-  if (typeof lat !== 'number' || typeof lon !== 'number') return UNKNOWN;
+  if (
+    typeof lat !== 'number' ||
+    typeof lon !== 'number' ||
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lon) ||
+    lat < -90 ||
+    lat > 90 ||
+    lon < -180 ||
+    lon > 180
+  ) {
+    return UNKNOWN;
+  }
 
   const cacheKey = `weather:${lat.toFixed(1)}:${lon.toFixed(1)}`;
   const cached = await homepageCache.get<WeatherInfo>(cacheKey);

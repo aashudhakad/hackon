@@ -877,5 +877,5 @@ export const KNOWN_CATEGORIES: string[] =
     "wired earphones"
 ];
 
-/** Fast membership lookup. */
-export const KNOWN_CATEGORY_SET = new Set(KNOWN_CATEGORIES);
+/** Fast case-insensitive membership lookup (all keys lowercased). */
+export const KNOWN_CATEGORY_SET = new Set(KNOWN_CATEGORIES.map((c) => c.trim().toLowerCase()));

@@ -22,13 +22,20 @@ export function errorHandler(
   }
 
   if (err instanceof MulterError) {
-    const oversize = err.code === 'LIMIT_FILE_SIZE';
+    const messages: Record<string, string> = {
+      LIMIT_FILE_SIZE: 'The uploaded file is too large.',
+      LIMIT_UNEXPECTED_FILE: 'Unexpected file field in upload.',
+      LIMIT_FILE_COUNT: 'Too many files uploaded at once.',
+      LIMIT_PART_COUNT: 'Too many form fields in upload.',
+      LIMIT_FIELD_SIZE: 'A form field exceeded the maximum allowed size.',
+      LIMIT_FIELD_KEY: 'A form field name exceeded the maximum allowed length.',
+      LIMIT_FIELD_COUNT: 'Too many form fields in upload.',
+    };
+    const isOversize = err.code === 'LIMIT_FILE_SIZE';
     res.status(400).json({
       error: {
-        code: oversize ? 'FILE_TOO_LARGE' : 'UPLOAD_ERROR',
-        message: oversize
-          ? 'The uploaded file is too large.'
-          : `Upload error: ${err.message}`,
+        code: isOversize ? 'FILE_TOO_LARGE' : 'UPLOAD_ERROR',
+        message: messages[err.code] ?? 'Invalid file upload.',
       },
     });
     return;

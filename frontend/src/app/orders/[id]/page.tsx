@@ -2,6 +2,7 @@
 
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { ArrowLeft } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { OrderConfirmation } from '@/components/OrderConfirmation';
@@ -16,27 +17,36 @@ function OrderDetailsPageContent() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
+    let redirectTimer: ReturnType<typeof setTimeout> | null = null;
+
     async function loadOrder() {
       try {
         const data = await api.getOrder(orderId);
-        setOrder(data.order);
+        if (!cancelled) setOrder(data.order);
       } catch (err) {
-        setError(err instanceof ApiError ? err.message : 'Failed to load order');
-        // Redirect to orders page after a delay if order not found
-        setTimeout(() => router.push('/orders'), 2000);
+        if (!cancelled) {
+          setError(err instanceof ApiError ? err.message : 'Failed to load order.');
+          redirectTimer = setTimeout(() => router.push('/orders'), 2000);
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }
     loadOrder();
+
+    return () => {
+      cancelled = true;
+      if (redirectTimer) clearTimeout(redirectTimer);
+    };
   }, [orderId, router]);
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
+      <div className="flex min-h-[60vh] items-center justify-center">
         <div className="flex flex-col items-center gap-3">
-          <div className="h-10 w-10 animate-spin rounded-full border-4 border-gray-200 border-t-blue-600" />
-          <span className="text-sm text-gray-600">Loading order...</span>
+          <div className="h-10 w-10 animate-spin rounded-full border-4 border-slate-200 border-t-[var(--accent)]" />
+          <span className="text-sm text-slate-600">Loading order...</span>
         </div>
       </div>
     );
@@ -44,12 +54,13 @@ function OrderDetailsPageContent() {
 
   if (error || !order) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
+      <div className="flex min-h-[60vh] items-center justify-center px-4">
         <div className="text-center">
-          <p className="text-red-600 mb-4">{error || 'Order not found'}</p>
+          <p className="mb-4 text-sm text-red-600 sm:text-base">{error || 'Order not found'}</p>
           <button
+            type="button"
             onClick={() => router.push('/orders')}
-            className="text-blue-600 hover:text-blue-700 underline"
+            className="text-sm font-semibold text-[var(--accent)] underline hover:text-[var(--accent-hover)]"
           >
             Back to Orders
           </button>
@@ -59,16 +70,15 @@ function OrderDetailsPageContent() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="mx-auto max-w-2xl px-4 pt-6">
+    <div className="min-h-screen bg-[#F8F9FA]">
+      <div className="mx-auto max-w-5xl px-3 pt-6 sm:px-6">
         <button
+          type="button"
           onClick={() => router.push('/orders')}
-          className="flex items-center gap-2 text-sm text-gray-500 transition hover:text-gray-900"
+          className="flex items-center gap-2 text-sm font-medium text-slate-600 transition hover:text-slate-900"
         >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M19 12H5M12 19l-7-7 7-7" />
-          </svg>
-          <span className="font-medium">Back to Orders</span>
+          <ArrowLeft className="h-4 w-4" strokeWidth={1.75} />
+          <span>Back to Orders</span>
         </button>
       </div>
 

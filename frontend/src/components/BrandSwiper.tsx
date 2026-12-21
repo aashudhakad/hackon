@@ -22,9 +22,9 @@ export function BrandSwiper({ alternatives, cart, onAdd, onIncrement, onDecremen
     cart.find((line) => line.product.id === productId)?.quantity ?? 0;
 
   return (
-    <div className="-mx-3 flex snap-x snap-mandatory gap-3 overflow-x-auto px-3 pb-2 sm:mx-0 sm:px-0">
+    <div className="-mx-3 flex snap-x snap-mandatory items-stretch gap-3 overflow-x-auto px-3 pb-2 sm:mx-0 sm:px-0">
       {alternatives.map((p) => (
-        <div key={p.id} className="snap-start">
+        <div key={p.id} className="flex snap-start">
           <ProductCard
             product={p}
             quantity={getQuantity(p.id)}

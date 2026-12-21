@@ -1,4 +1,4 @@
-import { SmartBundle } from './domain';
+import { AiMeta, SmartBundle } from './domain';
 
 /** A clickable homepage card that maps to a shopping intent. */
 export interface HomepageIntent {
@@ -42,6 +42,7 @@ export interface PersonalizedResponse {
   intents: HomepageIntent[];
   context: HomepageContext;
   cached: boolean;
+  aiMeta?: AiMeta;
 }
 
 export interface TrendingResponse {

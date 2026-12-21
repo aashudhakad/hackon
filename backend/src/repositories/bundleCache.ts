@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import { env } from '../config/env';
 import { logger } from '../config/logger';
 import { getRedis } from '../config/redis';
@@ -12,9 +13,11 @@ import { Bundle } from '../types/domain';
  */
 const KEY_PREFIX = 'bundle:';
 
-/** Normalizes intent text into a stable cache key. */
+/** Normalizes and SHA-256 hashes intent text so raw user input never becomes a Redis key. */
 export function cacheKey(intentText: string): string {
-  return KEY_PREFIX + intentText.trim().toLowerCase().replace(/\s+/g, ' ');
+  const normalized = intentText.trim().toLowerCase().replace(/\s+/g, ' ');
+  const hash = createHash('sha256').update(normalized).digest('hex').slice(0, 32);
+  return KEY_PREFIX + hash;
 }
 
 export const bundleCache = {

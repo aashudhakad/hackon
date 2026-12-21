@@ -10,11 +10,9 @@ import { UserMenu } from '@/components/UserMenu';
 /**
  * Global, responsive top navigation.
  *
- * - Brand mark is mode-aware (Flash = red, Quick = accent).
- * - Desktop shows primary links + the Quick/Flash mode toggle (the toggle is
- *   hidden on `/` and `/shop`, which render their own mode controls with
- *   page-specific side effects).
- * - The user/cart cluster reuses the existing UserMenu.
+ * - Brand mark follows the active mode accent (Quick = teal, Flash = burnt orange).
+ * - Desktop shows primary links + the Quick/Flash mode toggle (hidden on `/` and
+ *   `/shop`, which render their own mode controls with page-specific behavior).
  */
 export function Navbar() {
   const pathname = usePathname();
@@ -30,31 +28,36 @@ export function Navbar() {
   ];
 
   return (
-    <header className="sticky top-0 z-40 border-b border-gray-100 bg-white/85 backdrop-blur-md">
-      <nav className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur-sm transition-colors duration-200">
+      <nav className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-2 px-3 sm:h-16 sm:gap-3 sm:px-6">
         {/* Brand */}
-        <Link href="/" className="flex shrink-0 items-center gap-2" aria-label="ClickOn home">
+        <Link
+          href="/"
+          className="flex shrink-0 items-center gap-2 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)]"
+          aria-label="ClickOn home"
+        >
           <span
-            className="flex h-9 w-9 items-center justify-center rounded-xl text-white shadow-sm transition-colors"
-            style={{ backgroundColor: isFlash ? '#dc2626' : 'var(--accent)' }}
+            className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--accent)] text-white shadow-sm transition-colors duration-200 sm:h-9 sm:w-9"
           >
-            <Zap className={`h-5 w-5 ${isFlash ? 'flash-bolt' : ''}`} fill="currentColor" />
+            <Zap className={`h-4 w-4 sm:h-5 sm:w-5 ${isFlash ? 'flash-bolt' : ''}`} fill="currentColor" strokeWidth={1.75} />
           </span>
-          <span className="text-lg font-extrabold tracking-tight text-gray-900">
-            Click<span style={{ color: isFlash ? '#dc2626' : 'var(--accent)' }}>On</span>
+          <span className="text-base font-extrabold tracking-tight text-slate-900 sm:text-lg">
+            Click<span className="text-[var(--accent)] transition-colors duration-200">On</span>
           </span>
         </Link>
 
         {/* Desktop nav links */}
         <div className="hidden items-center gap-1 md:flex">
           {navLinks.map(({ href, label }) => {
-            const active = pathname === href;
+            const active = href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`);
             return (
               <Link
                 key={href}
                 href={href}
-                className={`rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                  active ? 'text-gray-900' : 'text-gray-500 hover:bg-gray-50 hover:text-gray-900'
+                className={`rounded-xl px-3 py-1.5 text-sm font-semibold transition-colors duration-200 ${
+                  active
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                 }`}
               >
                 {label}
@@ -64,7 +67,7 @@ export function Navbar() {
         </div>
 
         {/* Right cluster */}
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
           {!ownsModeToggle && (
             <div className="hidden sm:block">
               <ModeToggle mode={mode} onChange={setMode} />

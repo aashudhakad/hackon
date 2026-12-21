@@ -7,10 +7,14 @@ const nextConfig = {
       { protocol: 'https', hostname: '*.googleusercontent.com' },
     ],
   },
-  // Proxy API calls to the backend during development.
+  // Proxy API and health-check calls to the backend (avoids CORS in dev and prod).
   async rewrites() {
     const backend = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:4000';
     return [
+      {
+        source: '/health',
+        destination: `${backend}/health`,
+      },
       {
         source: '/api/:path*',
         destination: `${backend}/api/:path*`,

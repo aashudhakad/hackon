@@ -5,10 +5,10 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
 import { useCart } from '@/lib/cart';
 import { Avatar } from './ui/Avatar';
-import { LogOut, Package, User, ShoppingCart, LogIn, UserPlus, ChevronDown } from 'lucide-react';
+import { LogOut, Package, User, ShoppingCart, UserPlus, ChevronDown } from 'lucide-react';
 
 export function UserMenu() {
-  const { user, isAuthenticated, logout } = useAuth();
+  const { user, isAuthenticated, isGuest, logout } = useAuth();
   const { count, clearUserCart } = useCart();
   const [isOpen, setIsOpen] = useState(false);
   const router = useRouter();
@@ -62,59 +62,74 @@ export function UserMenu() {
   return (
     <div ref={menuRef} className="relative shrink-0">
       {!isAuthenticated || !user ? (
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2">
           <button
+            type="button"
             onClick={() => router.push('/login')}
-            className="hidden rounded-lg px-3 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-100 hover:text-gray-900 sm:inline-flex"
+            className="inline-flex rounded-xl px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900 sm:px-3 sm:text-sm"
           >
-            Login
+            Log in
           </button>
           <button
+            type="button"
             onClick={() => router.push('/signup')}
-            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 sm:px-4"
+            aria-label="Sign up"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-2.5 py-1.5 text-xs font-semibold text-[var(--accent-fg)] shadow-sm transition-colors duration-200 hover:bg-[var(--accent-hover)] sm:px-4 sm:py-2 sm:text-sm"
           >
-            <UserPlus className="h-4 w-4" />
-            <span className="hidden sm:inline">Sign Up</span>
+            <UserPlus className="h-3.5 w-3.5 sm:h-4 sm:w-4" strokeWidth={1.75} />
+            <span>Sign up</span>
           </button>
         </div>
       ) : (
         <div className="flex items-center gap-1 sm:gap-2">
           <button
             onClick={() => goTo('/cart')}
-            className="relative inline-flex items-center justify-center rounded-lg p-2 text-gray-700 transition-colors hover:bg-gray-100 hover:text-gray-900"
+            className="relative inline-flex items-center justify-center rounded-xl p-2 text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900"
             title="View Cart"
             aria-label={`Cart (${count} items)`}
           >
-            <ShoppingCart className="h-6 w-6" />
+            <ShoppingCart className="h-5 w-5 sm:h-6 sm:w-6" strokeWidth={1.75} />
             {count > 0 && (
-              <span className="absolute right-0 top-0 flex h-5 min-w-5 translate-x-1/3 -translate-y-1/3 items-center justify-center rounded-full bg-red-500 px-1 text-[11px] font-bold leading-none text-white">
+              <span className="absolute right-0 top-0 flex h-5 min-w-5 translate-x-1/4 -translate-y-1/4 items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-bold leading-none tabular-nums text-white">
                 {count > 9 ? '9+' : count}
               </span>
             )}
           </button>
 
           <button
-  ref={buttonRef}
-  onClick={() => setIsOpen((v) => !v)}
-  className="flex max-w-[320px] items-center gap-2 rounded-lg px-2 py-2 transition-colors hover:bg-gray-100 sm:px-3"
->
+            ref={buttonRef}
+            onClick={() => setIsOpen((v) => !v)}
+            className="flex max-w-[320px] items-center gap-2 rounded-xl px-2 py-1.5 transition-colors hover:bg-slate-100 sm:px-3"
+          >
             <Avatar src={user.profilePicture} name={displayName} size={36} />
-            <span className="hidden max-w-[240px] truncate text-sm font-medium text-gray-700 lg:block">
-  {displayName}
-</span>
-            <ChevronDown className={`hidden h-4 w-4 text-gray-500 transition-transform sm:block ${isOpen ? 'rotate-180' : ''}`} />
+            <span className="hidden max-w-[200px] truncate text-sm font-medium text-slate-700 lg:block">
+              {displayName}
+            </span>
+            {isGuest && (
+              <span className="hidden rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent)] sm:inline-flex">
+                Guest Demo
+              </span>
+            )}
+            <ChevronDown className={`hidden h-4 w-4 text-slate-500 transition-transform sm:block ${isOpen ? 'rotate-180' : ''}`} />
           </button>
         </div>
       )}
 
       {isAuthenticated && user && isOpen && (
-        <div className="absolute right-0 top-full z-50 mt-2 w-72 max-w-[calc(100vw-1rem)] overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl">
-          <div className="border-b border-gray-100 bg-gradient-to-r from-blue-50 to-indigo-50 px-4 py-3">
+        <div className="absolute right-0 top-full z-50 mt-2 w-72 max-w-[calc(100vw-1rem)] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg">
+          <div className="border-b border-slate-200 bg-slate-50 px-4 py-3">
             <div className="flex items-center gap-3">
               <Avatar src={user.profilePicture} name={displayName} size={40} />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-gray-900">{displayName}</p>
-                <p className="truncate text-xs text-gray-600">{user.email}</p>
+                <div className="flex items-center gap-1.5">
+                  <p className="truncate text-sm font-semibold text-slate-900">{displayName}</p>
+                  {isGuest && (
+                    <span className="shrink-0 rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent)]">
+                      Guest Demo
+                    </span>
+                  )}
+                </div>
+                <p className="truncate text-xs text-slate-600">{user.email}</p>
               </div>
             </div>
           </div>
@@ -122,27 +137,27 @@ export function UserMenu() {
           <div className="py-1">
             <button
               onClick={() => goTo('/profile')}
-              className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-gray-700 transition-colors hover:bg-gray-50"
+              className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50"
             >
-              <User className="h-5 w-5 text-gray-500" />
+              <User className="h-4 w-4 text-slate-500" strokeWidth={1.75} />
               My Profile
             </button>
 
             <button
               onClick={() => goTo('/orders')}
-              className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-gray-700 transition-colors hover:bg-gray-50"
+              className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50"
             >
-              <Package className="h-5 w-5 text-gray-500" />
+              <Package className="h-4 w-4 text-slate-500" strokeWidth={1.75} />
               My Orders
             </button>
 
-            <div className="my-1 border-t border-gray-100" />
+            <div className="my-1 border-t border-slate-200" />
 
             <button
               onClick={handleLogout}
               className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-red-600 transition-colors hover:bg-red-50"
             >
-              <LogOut className="h-5 w-5" />
+              <LogOut className="h-4 w-4" strokeWidth={1.75} />
               Logout
             </button>
           </div>

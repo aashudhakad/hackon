@@ -1,9 +1,15 @@
+import { createHash } from 'crypto';
 import { catalogRepository } from '../repositories/catalogRepository';
 import { homepageCache } from '../repositories/homepageCache';
 import { crossSellEngine } from './crossSellEngine';
-import { generateCategoriesForIntent, sanitizeCategories } from './geminiClient';
-import { rankAndBundle, RankedShop } from './relevanceRanker';
 import {
+  buildAiMeta,
+  generateCategoriesForIntentWithMeta,
+  sanitizeCategories,
+} from './geminiClient';
+import { rankAndBundleWithMeta, RankedShop } from './relevanceRanker';
+import {
+  AiMeta,
   BasketTier,
   Bundle,
   CategoryRow,
@@ -17,6 +23,8 @@ import {
 const CANDIDATES_PER_CATEGORY = 20;
 /** Max ranked alternatives shown per category row in Quick mode. */
 const QUICK_MAX = 10;
+const FULL_CACHE_TTL_SECONDS = 60 * 60;
+const FALLBACK_CACHE_TTL_SECONDS = 60;
 
 export interface SmartShopResult {
   categories: string[];
@@ -25,6 +33,17 @@ export interface SmartShopResult {
   crossSell: Product[];
   unfulfilledComponents: string[];
   cached: boolean;
+  aiMeta?: AiMeta;
+}
+
+function hashIntentKey(raw: string): string {
+  return createHash('sha256').update(raw.trim().toLowerCase()).digest('hex').slice(0, 32);
+}
+
+function mergeAiMeta(first: AiMeta, second: AiMeta): AiMeta {
+  if (first.fallbackUsed) return first;
+  if (second.fallbackUsed) return second;
+  return buildAiMeta('ok', false);
 }
 
 function tierTotal(items: Product[]): number {
@@ -138,7 +157,11 @@ function buildTiers(rows: CategoryRow[]): Record<TierName, BasketTier> {
   };
 }
 
-async function compute(intent: string, categories: string[]): Promise<SmartShopResult> {
+async function compute(
+  intent: string,
+  categories: string[],
+  categoryMeta: AiMeta,
+): Promise<SmartShopResult> {
   // Fetch candidate products per category (indexed query, best-by-rating first).
   const catalog = await catalogRepository.getProductsByCategories(categories, CANDIDATES_PER_CATEGORY);
 
@@ -152,13 +175,12 @@ async function compute(intent: string, categories: string[]): Promise<SmartShopR
   }
 
   // Second Gemini pass: strict relevance filter + semantic ranking only.
-  const ranked = await rankAndBundle(intent, candidatesByCat);
+  const { ranked, aiMeta: rankMeta } = await rankAndBundleWithMeta(intent, candidatesByCat);
+  const aiMeta = mergeAiMeta(categoryMeta, rankMeta);
 
   const { rows, unfulfilled } = buildRows(categories, candidatesByCat, byId, ranked);
-  // Flash tiers are built deterministically in the backend from the filtered rows.
   const tiers = buildTiers(rows);
 
-  // Cross-sell from the candidate pool, excluding selected items.
   const structured: StructuredIntent = {
     rawText: intent || categories.join(', '),
     components: rows.map((r) => r.component),
@@ -175,22 +197,29 @@ async function compute(intent: string, categories: string[]): Promise<SmartShopR
   };
   const crossSell = crossSellEngine.select(bundle, { products: catalog.products });
 
-  return { categories, rows, tiers, crossSell, unfulfilledComponents: unfulfilled, cached: false };
+  return {
+    categories,
+    rows,
+    tiers,
+    crossSell,
+    unfulfilledComponents: unfulfilled,
+    cached: false,
+    aiMeta,
+  };
 }
 
 export const smartShopService = {
-  /**
-   * Full smart-shop flow for a text intent:
-   *   intent → categories (Gemini #1) → candidate products (indexed) →
-   *   strict relevance filter + semantic ranking (Gemini #2) → Quick rows →
-   *   backend-built Flash tiers (Budget/Balanced/Premium).
-   * Cached by normalized intent so refreshes/repeats are instant.
-   */
   async shop(params: { intent?: string; categories?: string[] }): Promise<SmartShopResult> {
-    const categories =
-      params.categories && params.categories.length > 0
-        ? sanitizeCategories(params.categories)
-        : await generateCategoriesForIntent(params.intent ?? '');
+    let categories: string[];
+    let categoryMeta: AiMeta = buildAiMeta('ok', false);
+
+    if (params.categories && params.categories.length > 0) {
+      categories = sanitizeCategories(params.categories);
+    } else {
+      const resolved = await generateCategoriesForIntentWithMeta(params.intent ?? '');
+      categories = resolved.categories;
+      categoryMeta = resolved.aiMeta;
+    }
 
     if (categories.length === 0) {
       return {
@@ -204,15 +233,20 @@ export const smartShopService = {
         crossSell: [],
         unfulfilledComponents: [],
         cached: false,
+        aiMeta: categoryMeta,
       };
     }
 
-    const cacheKey = `shop:${(params.intent ?? categories.join(',')).trim().toLowerCase()}`;
+    const rawKey = (params.intent ?? categories.join(',')).trim().toLowerCase();
+    const cacheKey = `shop:${hashIntentKey(rawKey)}`;
     const cached = await homepageCache.get<SmartShopResult>(cacheKey);
-    if (cached) return { ...cached, cached: true };
+    if (cached && !categoryMeta.fallbackUsed) {
+      return { ...cached, cached: true };
+    }
 
-    const result = await compute(params.intent ?? categories.join(', '), categories);
-    await homepageCache.set(cacheKey, result, 60 * 60);
+    const result = await compute(params.intent ?? categories.join(', '), categories, categoryMeta);
+    const ttl = result.aiMeta?.fallbackUsed ? FALLBACK_CACHE_TTL_SECONDS : FULL_CACHE_TTL_SECONDS;
+    await homepageCache.set(cacheKey, result, ttl);
     return result;
   },
 };

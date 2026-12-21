@@ -11,13 +11,34 @@ function str(value: string | undefined, fallback: string): string {
   return value && value.trim().length > 0 ? value : fallback;
 }
 
+const nodeEnv = str(process.env.NODE_ENV, 'development');
+const rawFrontendUrl = process.env.FRONTEND_URL?.trim() ?? '';
+const hasExplicitFrontendUrl = rawFrontendUrl.length > 0;
+const frontendUrl = (hasExplicitFrontendUrl ? rawFrontendUrl : 'http://localhost:3000').replace(/\/+$/, '');
+const rawCors = process.env.CORS_ORIGIN ?? '';
+const parsedCorsOrigins = rawCors
+  .split(',')
+  .map((o) => o.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+
 export const env = {
-  nodeEnv: str(process.env.NODE_ENV, 'development'),
+  nodeEnv,
   port: num(process.env.PORT, 4000),
-  corsOrigins: str(process.env.CORS_ORIGIN, 'http://localhost:3000')
-    .split(',')
-    .map((o) => o.trim())
-    .filter(Boolean),
+  frontendUrl,
+  /**
+   * Allowed CORS origins.
+   * - If CORS_ORIGIN is set, uses that explicit comma-separated allowlist.
+   * - In production with CORS_ORIGIN unset, falls back to FRONTEND_URL when configured (otherwise `[]`).
+   * - In non-production dev, defaults to `http://localhost:3000`.
+   */
+  corsOrigins:
+    parsedCorsOrigins.length > 0
+      ? parsedCorsOrigins
+      : nodeEnv === 'production'
+        ? hasExplicitFrontendUrl
+          ? [frontendUrl]
+          : []
+        : ['http://localhost:3000'],
 
   mongoUri: str(process.env.MONGODB_URI, 'mongodb://127.0.0.1:27017/amazon-instant-engine'),
   mongoDbName: str(process.env.MONGODB_DB_NAME, 'amazon-instant-engine'),
@@ -49,11 +70,11 @@ export const env = {
     llmMaxRetries: num(process.env.LLM_MAX_RETRIES, 3),
     maxIntentChars: num(process.env.MAX_INTENT_CHARS, 500),
     intentBarCharCap: num(process.env.INTENT_BAR_CHAR_CAP, 200),
-    maxImageBytes: num(process.env.MAX_IMAGE_BYTES, 10 * 1024 * 1024),
+    maxImageBytes: num(process.env.MAX_IMAGE_BYTES, 5 * 1024 * 1024),
     maxAudioBytes: num(process.env.MAX_AUDIO_BYTES, 10 * 1024 * 1024),
   },
 
-  /** When false, LLM-backed services fall back to a deterministic local stub. */
+  /** When false, LLM-backed services fall back to a deterministic local stub (dev only). */
   get llmEnabled(): boolean {
     return this.llm.apiKey.trim().length > 0;
   },
@@ -77,9 +98,6 @@ export const env = {
     clientSecret: process.env.GOOGLE_CLIENT_SECRET ?? '',
     callbackUrl: str(process.env.GOOGLE_CALLBACK_URL, 'http://localhost:4000/api/auth/google/callback'),
   },
-
-  // Session
-  sessionSecret: str(process.env.SESSION_SECRET, 'your-session-secret-change-in-production'),
 };
 
 // Validate JWT secret at startup

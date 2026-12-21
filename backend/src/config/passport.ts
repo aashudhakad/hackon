@@ -4,22 +4,7 @@ import { env } from './env';
 import { User } from '../models/User';
 import { logger } from './logger';
 
-// Serialize user to session
-passport.serializeUser((user: any, done) => {
-  done(null, user._id);
-});
-
-// Deserialize user from session
-passport.deserializeUser(async (id: string, done) => {
-  try {
-    const user = await User.findById(id);
-    done(null, user);
-  } catch (error) {
-    done(error, null);
-  }
-});
-
-// Google OAuth Strategy
+// Google OAuth Strategy (stateless JWT auth; no session serialization needed)
 if (env.google.clientId && env.google.clientSecret) {
   passport.use(
     new GoogleStrategy(
@@ -36,25 +21,36 @@ if (env.google.clientId && env.google.clientSecret) {
         done: VerifyCallback,
       ) => {
         try {
-          const email = profile.emails?.[0]?.value;
-          
+          const emailEntry = profile.emails?.[0] as { value?: string; verified?: boolean } | undefined;
+          const email = emailEntry?.value?.trim().toLowerCase();
+          const emailVerified =
+            (profile._json as { email_verified?: boolean } | undefined)?.email_verified === true ||
+            emailEntry?.verified === true;
+
           if (!email) {
             return done(new Error('No email found in Google profile'), undefined);
           }
 
-          // Check if user already exists
+          if (!emailVerified) {
+            logger.warn('google_oauth_unverified_email', { event: 'auth_google' });
+            return done(new Error('Google email is not verified'), undefined);
+          }
+
           let user = await User.findOne({ email });
 
           if (user) {
-            // User exists - update Google info if not set
+            // Link Google ID only for verified email without destroying local authProvider.
             if (!user.googleId) {
               user.googleId = profile.id;
-              user.displayName = profile.displayName;
-              user.profilePicture = profile.photos?.[0]?.value;
-              user.authProvider = 'google';
+              if (!user.displayName && profile.displayName) {
+                user.displayName = profile.displayName;
+              }
+              if (!user.profilePicture && profile.photos?.[0]?.value) {
+                user.profilePicture = profile.photos[0].value;
+              }
               await user.save();
             }
-            logger.info(`Google OAuth: Existing user logged in: ${email}`);
+            logger.info('google_oauth_existing_user', { event: 'auth_google', userId: user._id.toString() });
             return done(null, user);
           }
 

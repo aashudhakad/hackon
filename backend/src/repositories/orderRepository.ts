@@ -1,19 +1,24 @@
 import { randomUUID } from 'crypto';
 import { isMongoConnected } from '../config/db';
 import { OrderModel } from '../models/Order';
-import { Order, Product } from '../types/domain';
+import { Order, OrderItem } from '../types/domain';
 
 /**
- * Order repository (Task 9.1).
+ * Order repository.
  *
- * Persists submitted orders (Requirements 12.1, 12.2). When Mongo is not
- * connected, orders are kept in memory for the process lifetime so checkout
- * still returns a confirmation.
+ * Persists submitted orders with explicit server-verified OrderItems.
+ * Falls back to an in-memory Map when MongoDB is offline.
  */
 const memoryOrders = new Map<string, Order>();
 
 export const orderRepository = {
-  async create(items: Product[], total: number, paymentMethod?: string, userId?: string): Promise<Order> {
+  async create(
+    items: OrderItem[],
+    total: number,
+    paymentMethod?: string,
+    userId?: string,
+    options?: { isDemo?: boolean; expiresAt?: Date },
+  ): Promise<Order> {
     const currency = items[0]?.currency || 'INR';
     const order: Order = {
       id: randomUUID(),
@@ -21,9 +26,11 @@ export const orderRepository = {
       items,
       total,
       createdAt: new Date().toISOString(),
-      status: 'processing', // Start as processing, can be updated later
+      status: 'processing',
       paymentMethod,
       currency,
+      isDemo: options?.isDemo ?? false,
+      ...(options?.expiresAt ? { expiresAt: options.expiresAt } : {}),
     };
 
     if (isMongoConnected()) {
@@ -51,17 +58,50 @@ export const orderRepository = {
       .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
   },
 
-  /**
-   * Returns the most recent orders (newest first). Used as a behavior signal
-   * for homepage personalization and trending analytics. There is no per-user
-   * field on orders yet, so this returns global recent orders.
-   */
-  async recent(limit = 20): Promise<Order[]> {
+  /** Counts orders placed by a user since a given ISO timestamp (used for guest checkout caps). */
+  async countByUserSince(userId: string, since: Date): Promise<number> {
+    const sinceIso = since.toISOString();
     if (isMongoConnected()) {
-      return OrderModel.find().sort({ createdAt: -1 }).limit(limit).lean<Order[]>().exec();
+      return OrderModel.countDocuments({ userId, createdAt: { $gte: sinceIso } }).exec();
     }
-    return Array.from(memoryOrders.values())
-      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
-      .slice(0, limit);
+    return Array.from(memoryOrders.values()).filter(
+      (o) => o.userId === userId && o.createdAt >= sinceIso,
+    ).length;
+  },
+
+  /**
+   * Returns recent non-demo orders (newest first) for homepage personalization
+   * and trending analytics. When `userId` is provided (non-demo), prioritizes
+   * that user's orders before falling back to recent global non-demo orders.
+   */
+  async recent(limit = 20, userId?: string): Promise<Order[]> {
+    if (isMongoConnected()) {
+      if (userId && !userId.startsWith('guest:')) {
+        const userOrders = await OrderModel.find({
+          userId,
+          isDemo: { $ne: true },
+        })
+          .sort({ createdAt: -1 })
+          .limit(limit)
+          .lean<Order[]>()
+          .exec();
+        if (userOrders.length > 0) return userOrders;
+      }
+      return OrderModel.find({ isDemo: { $ne: true } })
+        .sort({ createdAt: -1 })
+        .limit(limit)
+        .lean<Order[]>()
+        .exec();
+    }
+
+    const realOrders = Array.from(memoryOrders.values())
+      .filter((o) => !o.isDemo)
+      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+
+    if (userId && !userId.startsWith('guest:')) {
+      const userOrders = realOrders.filter((o) => o.userId === userId).slice(0, limit);
+      if (userOrders.length > 0) return userOrders;
+    }
+    return realOrders.slice(0, limit);
   },
 };

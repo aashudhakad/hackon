@@ -3,22 +3,26 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
+import { useCart } from '@/lib/cart';
 
 export default function LogoutPage() {
   const router = useRouter();
   const { logout } = useAuth();
+  const { clearUserCart } = useCart();
 
   useEffect(() => {
+    clearUserCart();
     logout();
-    setTimeout(() => {
+    const timer = setTimeout(() => {
       router.push('/login');
     }, 500);
-  }, [logout, router]);
+    return () => clearTimeout(timer);
+  }, [clearUserCart, logout, router]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50">
+    <div className="flex min-h-screen items-center justify-center bg-[#F8F9FA]">
       <div className="text-center">
-        <div className="text-gray-600">Logging out...</div>
+        <div className="text-sm text-slate-600">Signing out...</div>
       </div>
     </div>
   );

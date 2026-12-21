@@ -8,7 +8,9 @@ import { Mode, ModeToggle } from '@/components/ModeToggle';
 import { TierBaskets } from '@/components/TierBaskets';
 import { CategoryGrid } from '@/components/CategoryGrid';
 import { CrossSellStrip } from '@/components/CrossSellStrip';
+import { AiStatusNotice } from '@/components/AiStatusNotice';
 import { BoltIcon } from '@/components/icons';
+import { formatPrice } from '@/lib/format';
 import { TierName } from '@/lib/types';
 
 export default function ShopPage() {
@@ -25,35 +27,31 @@ export default function ShopPage() {
     setFlashTier,
     crossSell,
     unfulfilled,
+    aiMeta,
     count,
     total,
     currency,
+    isHydrated,
     addToCart,
     incrementItem,
     decrementItem,
-    removeItem, // ✅ ADDED: Get removeItem from useCart
+    removeItem,
     setRows,
     setTiers,
+    setCrossSell,
+    setUnfulfilled,
+    setAiMeta,
   } = useCart();
 
   const [loadingMsg, setLoadingMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [isInitialized, setIsInitialized] = useState(false);
 
-  // Wait for cart to initialize before checking for redirect
+  // Redirect if no shopping data once cart hydration completes.
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setIsInitialized(true);
-    }, 100);
-    return () => clearTimeout(timer);
-  }, []);
-
-  // Redirect if no shopping data (only after initialization)
-  useEffect(() => {
-    if (isInitialized && !submittedIntent && !categories.length) {
+    if (isHydrated && !submittedIntent && !categories.length) {
       router.push('/');
     }
-  }, [isInitialized, submittedIntent, categories, router]);
+  }, [isHydrated, submittedIntent, categories, router]);
 
   const switchModeShopping = useCallback(
     async (next: Mode) => {
@@ -62,10 +60,13 @@ export default function ShopPage() {
 
       if (next === 'flash') {
         if (!tiers && categories.length > 0) {
-          setLoadingMsg('Building baskets…');
+          setLoadingMsg('Building baskets...');
           try {
             const r = await api.flashMode({ categories });
             setTiers(r.tiers);
+            if (Array.isArray(r.crossSell)) setCrossSell(r.crossSell);
+            if (Array.isArray(r.unfulfilledComponents)) setUnfulfilled(r.unfulfilledComponents);
+            if (r.aiMeta) setAiMeta(r.aiMeta);
           } catch (err) {
             setError(err instanceof ApiError ? err.message : 'Could not build baskets.');
             setLoadingMsg(null);
@@ -75,10 +76,13 @@ export default function ShopPage() {
           }
         }
       } else if (rows.length === 0 && categories.length > 0) {
-        setLoadingMsg('Loading categories…');
+        setLoadingMsg('Loading categories...');
         try {
           const r = await api.quickMode({ categories });
           setRows(r.rows);
+          if (Array.isArray(r.crossSell)) setCrossSell(r.crossSell);
+          if (Array.isArray(r.unfulfilledComponents)) setUnfulfilled(r.unfulfilledComponents);
+          if (r.aiMeta) setAiMeta(r.aiMeta);
         } catch (err) {
           setError(err instanceof ApiError ? err.message : 'Could not load categories.');
           setLoadingMsg(null);
@@ -89,7 +93,7 @@ export default function ShopPage() {
       }
       setMode(next);
     },
-    [mode, tiers, rows, categories, setMode, setTiers, setRows],
+    [mode, tiers, rows, categories, setMode, setTiers, setRows, setCrossSell, setUnfulfilled, setAiMeta],
   );
 
   const handleSelectTier = useCallback(
@@ -100,13 +104,23 @@ export default function ShopPage() {
     [tiers, setFlashTier],
   );
 
+  if (!isHydrated) {
+    return (
+      <div className="mx-auto max-w-5xl space-y-4 px-3 pb-16 pt-6 sm:px-6">
+        <div className="h-9 w-40 animate-pulse rounded-full bg-slate-200" />
+        <div className="h-44 animate-pulse rounded-2xl bg-slate-200" />
+        <div className="h-44 animate-pulse rounded-2xl bg-slate-200" />
+      </div>
+    );
+  }
+
   return (
-    <div className="relative">
+    <div className="relative overflow-x-clip">
       {error && (
-        <div className="sticky top-0 z-30 mx-auto max-w-2xl px-3 sm:px-4">
-          <div className="mt-3 flex flex-col sm:flex-row sm:items-center sm:justify-between rounded-xl border border-red-200 bg-red-50 px-3 sm:px-4 py-3 text-sm text-red-700 gap-2">
-            <span className="break-words">{error}</span>
-            <button onClick={() => setError(null)} className="self-end sm:self-auto sm:ml-3 font-medium underline text-xs sm:text-sm whitespace-nowrap">
+        <div className="sticky top-14 z-30 mx-auto max-w-5xl px-3 sm:top-16 sm:px-6">
+          <div className="mt-3 flex flex-col gap-2 rounded-2xl border border-red-200 bg-red-50 px-3 py-3 text-sm text-red-700 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+            <span className="min-w-0 break-words">{error}</span>
+            <button onClick={() => setError(null)} className="self-end whitespace-nowrap text-xs font-medium underline sm:ml-3 sm:self-auto sm:text-sm">
               Dismiss
             </button>
           </div>
@@ -114,29 +128,33 @@ export default function ShopPage() {
       )}
 
       {loadingMsg && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-white/70 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-white/80 backdrop-blur-sm">
           <div className="flex flex-col items-center gap-3 px-4">
             {mode === 'flash' ? (
-              <BoltIcon className="flash-bolt h-10 w-10 sm:h-12 sm:w-12 text-red-600" />
+              <BoltIcon className="flash-bolt h-10 w-10 text-flash-600 sm:h-12 sm:w-12" />
             ) : (
-              <span className="h-8 w-8 sm:h-10 sm:w-10 animate-spin rounded-full border-4 border-gray-200 border-t-[var(--accent)]" />
+              <span className="h-8 w-8 animate-spin rounded-full border-4 border-slate-200 border-t-[var(--accent)] sm:h-10 sm:w-10" />
             )}
-            <span className="text-xs sm:text-sm font-medium text-gray-600 text-center">{loadingMsg}</span>
+            <span className="text-center text-xs font-medium text-slate-600 sm:text-sm">{loadingMsg}</span>
           </div>
         </div>
       )}
 
-      <main className="mx-auto max-w-2xl space-y-4 sm:space-y-5 px-3 sm:px-4 pb-28 pt-4 sm:pt-6">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 sm:gap-3">
-          <button onClick={() => router.push('/')} className="text-xs sm:text-sm text-gray-500 hover:text-gray-800">
+      <div className={`mx-auto max-w-5xl space-y-5 px-3 pt-4 sm:px-6 sm:pt-6 ${count > 0 ? 'pb-28' : 'pb-12'}`}>
+        <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+          <button onClick={() => router.push('/')} className="text-xs font-medium text-slate-600 transition hover:text-slate-900 sm:text-sm">
             ← New search
           </button>
           <ModeToggle mode={mode} onChange={switchModeShopping} />
         </div>
 
+        {aiMeta?.fallbackUsed && (
+          <AiStatusNotice aiMeta={aiMeta} onDismiss={() => setAiMeta(null)} />
+        )}
+
         {unfulfilled.length > 0 && (
-          <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700 break-words">
-            Couldn&apos;t find: {unfulfilled.map((u) => u.replace(/_/g, ' ')).join(', ')}
+          <p className="break-words rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800 sm:text-sm">
+            Not currently in stock: {unfulfilled.map((u) => u.replace(/_/g, ' ')).join(', ')}
           </p>
         )}
 
@@ -173,25 +191,30 @@ export default function ShopPage() {
 
         {/* Cart Summary Bar */}
         {count > 0 && (
-          <div className="fixed inset-x-0 bottom-0 z-20 bg-white border-t border-gray-200 shadow-lg">
-            <div className="mx-auto max-w-2xl px-3 sm:px-4 py-3 sm:py-4">
-              <div className="flex items-center justify-between gap-3">
+          <div
+            className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 shadow-card-hover backdrop-blur-md"
+            style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+          >
+            <div className="mx-auto max-w-5xl px-3 py-3 sm:px-6 sm:py-3.5">
+              <div className="flex items-center justify-between gap-2 sm:gap-3">
                 <div className="min-w-0">
-                  <p className="text-xs sm:text-sm text-gray-600">{count} {count === 1 ? 'item' : 'items'}</p>
-                  <p className="text-base sm:text-lg font-bold text-gray-900 truncate">
-                    {currency} {total.toFixed(2)}
+                  <p className="text-[11px] font-medium text-slate-600 sm:text-xs">
+                    {count} {count === 1 ? 'item' : 'items'}
+                  </p>
+                  <p className="truncate text-sm font-bold tabular-nums text-slate-900 sm:text-lg">
+                    {formatPrice(total, currency)}
                   </p>
                 </div>
-                <div className="flex gap-2 sm:gap-3 flex-shrink-0">
+                <div className="flex shrink-0 gap-1.5 sm:gap-2.5">
                   <button
                     onClick={() => router.push('/cart')}
-                    className="rounded-lg bg-gray-100 px-3 sm:px-6 py-2 sm:py-3 text-xs sm:text-sm font-medium text-gray-700 hover:bg-gray-200 transition whitespace-nowrap"
+                    className="whitespace-nowrap rounded-xl bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-200 sm:px-5 sm:py-2.5 sm:text-sm"
                   >
                     View Cart
                   </button>
                   <button
                     onClick={() => router.push('/checkout')}
-                    className="rounded-lg bg-[var(--accent)] px-3 sm:px-6 py-2 sm:py-3 text-xs sm:text-sm font-medium text-white hover:opacity-90 transition whitespace-nowrap"
+                    className="whitespace-nowrap rounded-xl bg-[var(--accent)] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[var(--accent-hover)] sm:px-5 sm:py-2.5 sm:text-sm"
                   >
                     Checkout
                   </button>
@@ -200,7 +223,7 @@ export default function ShopPage() {
             </div>
           </div>
         )}
-      </main>
+      </div>
     </div>
   );
 }
