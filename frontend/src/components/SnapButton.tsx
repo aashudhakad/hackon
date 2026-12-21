@@ -2,7 +2,15 @@
 
 import { useRef } from 'react';
 
-const SUPPORTED = ['image/jpeg', 'image/png'];
+const SUPPORTED = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/heic',
+  'image/heif',
+  'image/avif',
+];
+const SUPPORTED_EXT_RE = /\.(jpe?g|png|webp|heic|heif|avif)$/i;
 const MAX_BYTES = 5 * 1024 * 1024;
 
 interface SnapButtonProps {
@@ -13,8 +21,8 @@ interface SnapButtonProps {
 }
 
 /**
- * SnapButton opens a file picker restricted to JPEG/PNG and validates the
- * 5 MB limit client-side, surfacing errors inline via `onError`.
+ * SnapButton opens a file picker restricted to supported image formats
+ * (matching backend magic-byte checks) and validates the 5 MB limit client-side.
  */
 export function SnapButton({ onStart, onFile, onError, disabled }: SnapButtonProps) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -24,8 +32,9 @@ export function SnapButton({ onStart, onFile, onError, disabled }: SnapButtonPro
     e.target.value = ''; // allow re-selecting the same file
     if (!file) return;
 
-    if (!SUPPORTED.includes(file.type)) {
-      onError?.('Supported image formats are JPEG and PNG (max 5 MB).');
+    const typeOk = SUPPORTED.includes(file.type) || (!file.type && SUPPORTED_EXT_RE.test(file.name));
+    if (!typeOk) {
+      onError?.('Supported image formats are JPEG, PNG, WebP, HEIC, HEIF, and AVIF (max 5 MB).');
       return;
     }
     if (file.size > MAX_BYTES) {
@@ -54,7 +63,7 @@ export function SnapButton({ onStart, onFile, onError, disabled }: SnapButtonPro
       <input
         ref={inputRef}
         type="file"
-        accept="image/jpeg,image/png"
+        accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif"
         capture="environment"
         className="hidden"
         onChange={handleChange}

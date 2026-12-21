@@ -54,14 +54,14 @@ export function ProductCard({
     return (
       <li
         className={`flex items-center gap-3 rounded-xl border p-2.5 transition ${
-          inCart ? selectedRing : 'border-gray-100 bg-white hover:border-gray-200'
+          inCart ? selectedRing : 'border-slate-200/80 bg-white hover:border-slate-300'
         } ${className}`}
       >
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gray-50">
+        <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-50">
           <ProductImage src={p.image} alt={p.name} category={p.component} brand={p.brand} className="h-full w-full object-contain" />
         </div>
         <div className="min-w-0 flex-1">
-          <span className="line-clamp-2 text-xs font-medium leading-tight text-gray-800 sm:text-sm">{p.name}</span>
+          <span className="line-clamp-2 text-xs font-medium leading-tight text-slate-800 sm:text-sm">{p.name}</span>
           <span className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
             <span className="text-sm font-bold tabular-nums text-slate-900">{formatPrice(p.price, p.currency)}</span>
             {off && <span className="text-xs tabular-nums text-slate-500 line-through">{formatPrice(p.actualPrice, p.currency)}</span>}
@@ -88,7 +88,7 @@ export function ProductCard({
   return (
     <div
       className={`flex h-full w-36 shrink-0 flex-col rounded-2xl border bg-white p-2.5 shadow-card transition hover:shadow-card-hover sm:w-44 sm:p-3 ${
-        inCart ? selectedRing : 'border-gray-100'
+        inCart ? selectedRing : 'border-slate-200/80'
       } ${className}`}
     >
       <div className="relative">
@@ -101,12 +101,12 @@ export function ProductCard({
             {off}% OFF
           </span>
         )}
-        <div className="aspect-square w-full overflow-hidden rounded-xl bg-gray-50">
+        <div className="aspect-square w-full overflow-hidden rounded-xl bg-slate-50">
           <ProductImage src={p.image} alt={p.name} category={p.component} brand={p.brand} className="h-full w-full object-contain p-1" />
         </div>
       </div>
 
-      <span className="mt-2 line-clamp-2 min-h-[2.15rem] text-xs font-medium leading-snug text-gray-800 sm:min-h-[2.5rem] sm:text-sm">
+      <span className="mt-2 line-clamp-2 min-h-[2.15rem] text-xs font-medium leading-snug text-slate-800 sm:min-h-[2.5rem] sm:text-sm">
         {p.name}
       </span>
 
@@ -115,7 +115,7 @@ export function ProductCard({
           <span className="inline-flex w-fit items-center gap-1 rounded-md bg-green-50 px-1.5 py-0.5 text-[10px] font-semibold text-green-700 sm:text-xs">
             <Star size={11} className="fill-green-600 text-green-600" />
             {p.ratings.toFixed(1)}
-            <span className="font-normal text-green-600/70">({p.noOfRatings.toLocaleString('en-IN')})</span>
+            <span className="font-normal text-slate-600">({p.noOfRatings.toLocaleString('en-IN')})</span>
           </span>
         )}
       </div>

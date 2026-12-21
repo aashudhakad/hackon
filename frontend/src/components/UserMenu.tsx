@@ -106,9 +106,14 @@ export function UserMenu() {
               {displayName}
             </span>
             {isGuest && (
-              <span className="hidden rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent)] sm:inline-flex">
-                Guest Demo
-              </span>
+              <>
+                <span className="inline-flex rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent)] sm:hidden">
+                  Demo
+                </span>
+                <span className="hidden rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent)] sm:inline-flex">
+                  Guest Demo
+                </span>
+              </>
             )}
             <ChevronDown className={`hidden h-4 w-4 text-slate-500 transition-transform sm:block ${isOpen ? 'rotate-180' : ''}`} />
           </button>

@@ -16,6 +16,7 @@ interface ModeToggleProps {
 export function ModeToggle({ mode, onChange }: ModeToggleProps) {
   return (
     <div
+      data-tour="mode-toggle"
       className="inline-flex items-center rounded-full border border-slate-200 bg-white p-1 shadow-sm transition-colors duration-200"
       role="group"
       aria-label="Shopping mode"

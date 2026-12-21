@@ -33,6 +33,8 @@ export function TierBaskets({
   const getQuantity = (productId: string): number =>
     cart.find((line) => line.product.id === productId)?.quantity ?? 0;
 
+  const tierItemIds = new Set(items.map((p) => p.id));
+  const hasAddedExtras = cart.some((line) => !tierItemIds.has(line.product.id));
   const cartTotal = cart.reduce((sum, line) => sum + line.product.price * line.quantity, 0);
   const itemsInCartCount = items.filter((p) => getQuantity(p.id) > 0).length;
 
@@ -133,7 +135,12 @@ export function TierBaskets({
       </ul>
 
       <div className="mt-4 flex items-center justify-between border-t border-slate-200 pt-3">
-        <span className="text-sm font-semibold text-slate-700">Selected Total</span>
+        <div>
+          <span className="block text-sm font-semibold text-slate-700">Basket Total</span>
+          {hasAddedExtras && (
+            <span className="block text-[11px] font-medium text-slate-500">Includes added extras</span>
+          )}
+        </div>
         <span className="text-lg font-bold tabular-nums text-flash-600">{formatPrice(cartTotal, currency)}</span>
       </div>
     </section>

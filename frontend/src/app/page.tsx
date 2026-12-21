@@ -453,7 +453,10 @@ export default function HomePage() {
           />
 
           {/* 1-Click Sample Intent Chips */}
-          <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2 px-1">
+          <div
+            data-tour="sample-chips"
+            className="mt-2.5 flex flex-wrap items-center justify-center gap-2 px-1"
+          >
             {SAMPLE_INTENTS.map((sample) => (
               <button
                 key={sample}

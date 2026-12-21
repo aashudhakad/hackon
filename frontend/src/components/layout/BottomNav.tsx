@@ -30,7 +30,7 @@ export function BottomNav() {
 
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-gray-200 bg-white/95 backdrop-blur-md md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur-md md:hidden"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       aria-label="Primary"
     >
@@ -43,7 +43,7 @@ export function BottomNav() {
               type="button"
               onClick={() => router.push(href)}
               className="relative flex h-14 min-w-[64px] flex-1 flex-col items-center justify-center gap-0.5 transition-colors"
-              style={active ? { color: 'var(--accent)' } : { color: '#6b7280' }}
+              style={active ? { color: 'var(--accent)' } : { color: '#475569' }}
               aria-current={active ? 'page' : undefined}
             >
               <span className="relative">

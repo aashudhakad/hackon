@@ -3,6 +3,8 @@
 import { usePathname } from 'next/navigation';
 import { ReactNode, useEffect } from 'react';
 import { useCart } from '@/lib/cart';
+import { TourProvider } from '@/lib/tour';
+import { TourOverlay } from '@/components/TourOverlay';
 import { Navbar } from './Navbar';
 import { Footer } from './Footer';
 import { BottomNav } from './BottomNav';
@@ -54,15 +56,18 @@ export function AppShell({ children }: { children: ReactNode }) {
   const hasShopSummaryBar = pathname === '/shop' && count > 0;
 
   return (
-    <div
-      className={`${themeClass} flex min-h-screen flex-col transition-colors duration-300 ${
-        hasShopSummaryBar ? 'pb-24 sm:pb-20' : ''
-      }`}
-    >
-      <Navbar />
-      <main className={`flex-1 ${showBottomNav ? 'pb-16 md:pb-0' : ''}`}>{children}</main>
-      <Footer />
-      {showBottomNav && <BottomNav />}
-    </div>
+    <TourProvider>
+      <div
+        className={`${themeClass} flex min-h-screen flex-col transition-colors duration-300 ${
+          hasShopSummaryBar ? 'pb-24 sm:pb-20' : ''
+        }`}
+      >
+        <Navbar />
+        <main className={`flex-1 ${showBottomNav ? 'pb-16 md:pb-0' : ''}`}>{children}</main>
+        <Footer />
+        {showBottomNav && <BottomNav />}
+        <TourOverlay />
+      </div>
+    </TourProvider>
   );
 }

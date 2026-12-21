@@ -199,12 +199,19 @@ export const oauthRateLimit = rateLimit({
   keyMode: 'ip',
 });
 
-// Homepage endpoints
+// Homepage & deterministic catalog endpoints
 export const homepageRateLimit = rateLimit({
   name: 'homepage',
   windowMs: 60 * 1000,
   maxRequests: 30,
   keyMode: 'ip',
+});
+
+export const crossSellRateLimit = rateLimit({
+  name: 'cross-sell',
+  windowMs: 60 * 1000,
+  maxRequests: 30,
+  keyMode: 'userOrIp',
 });
 
 // Checkout & orders
